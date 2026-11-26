@@ -1,0 +1,48 @@
+newmtl brick
+Ka 1 1 1
+Kd 1 1 1
+Ks 0 0 0
+Ns 1
+map_Ka brick.png
+map_Kd brick.png
+
+newmtl door
+Ka 1 1 1
+Kd 1 1 1
+Ks 0 0 0
+Ns 1
+map_Ka door.png
+map_Kd door.png
+
+newmtl glass
+Ka 1 1 1
+Kd 1 1 1
+Ks 0 0 0
+Ns 1
+map_Ka glass.png
+map_Kd glass.png
+
+newmtl roof
+Ka 1 1 1
+Kd 1 1 1
+Ks 0 0 0
+Ns 1
+map_Ka roof.png
+map_Kd roof.png
+
+newmtl stone
+Ka 1 1 1
+Kd 1 1 1
+Ks 0 0 0
+Ns 1
+map_Ka stone.png
+map_Kd stone.png
+
+newmtl wood
+Ka 1 1 1
+Kd 1 1 1
+Ks 0 0 0
+Ns 1
+map_Ka wood.png
+map_Kd wood.png
+

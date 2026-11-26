@@ -1,0 +1,68 @@
+#version 410 core
+
+// Blinn-Phong lighting in eye space with two lights:
+//   1. a global directional light (sun / moon)
+//   2. a flashlight (spotlight) attached to the camera
+
+in vec3 fPosEye;
+in vec3 fNormalEye;
+in vec2 fTexCoords;
+
+out vec4 fColor;
+
+uniform sampler2D diffuseTexture;
+
+// directional light
+uniform vec3 lightDir;       // eye space, pointing TOWARD the light
+uniform vec3 lightColor;
+
+// flashlight
+uniform bool flashlightOn;
+uniform vec3 flashColor;
+
+const float ambientStrength  = 0.2;
+const float specularStrength = 0.5;
+const float shininess        = 64.0;
+
+// flashlight cone, as cosines of the angles from the beam axis
+const float innerCut = 0.9763;   // cos(12.5 deg): full brightness inside
+const float outerCut = 0.9537;   // cos(17.5 deg): dark outside, smooth fade between
+
+// flashlight attenuation: 1 / (1 + kl*d + kq*d^2), Lab 8 table, ~100 units
+const float attLinear    = 0.045;
+const float attQuadratic = 0.0075;
+
+// diffuse + specular contribution of one light
+// L = direction from the fragment toward the light (normalized)
+vec3 blinnPhong(vec3 L, vec3 N, vec3 V, vec3 color, vec3 texColor)
+{
+    vec3 H = normalize(L + V);                       // half vector (Blinn)
+    float diff = max(dot(N, L), 0.0);
+    float spec = pow(max(dot(N, H), 0.0), shininess);
+    return diff * color * texColor + specularStrength * spec * color;
+}
+
+void main()
+{
+    vec3 N = normalize(fNormalEye);    // re-normalize: interpolation shortens it
+    vec3 V = normalize(-fPosEye);      // toward the camera (origin in eye space)
+    vec3 texColor = texture(diffuseTexture, fTexCoords).rgb;
+
+    // 1. directional light - the only ambient term
+    vec3 color = ambientStrength * lightColor * texColor;
+    color += blinnPhong(normalize(lightDir), N, V, lightColor, texColor);
+
+    // 2. flashlight: at the eye-space origin, pointing down -Z
+    if (flashlightOn) {
+        vec3 L = normalize(-fPosEye);                    // fragment -> flashlight
+        float theta = dot(-L, vec3(0.0, 0.0, -1.0));     // cos(angle to the beam axis)
+        float cone  = clamp((theta - outerCut) / (innerCut - outerCut), 0.0, 1.0);
+
+        float d   = length(fPosEye);
+        float att = 1.0 / (1.0 + attLinear * d + attQuadratic * d * d);
+
+        color += cone * att * blinnPhong(L, N, V, flashColor, texColor);
+    }
+
+    fColor = vec4(min(color, 1.0), 1.0);
+}

@@ -1,0 +1,402 @@
+#if defined (__APPLE__)
+    #define GLFW_INCLUDE_GLCOREARB
+    #define GL_SILENCE_DEPRECATION
+#else
+    #define GLEW_STATIC
+    #include <GL/glew.h>
+#endif
+
+#include <GLFW/glfw3.h>
+
+#include <glm/glm.hpp>                    // core glm functionality
+#include <glm/gtc/matrix_transform.hpp>   // translate, rotate, scale, perspective
+#include <glm/gtc/type_ptr.hpp>           // value_ptr: glm types -> float* for OpenGL
+
+#include "engine/Window.h"
+#include "engine/Shader.hpp"
+#include "engine/Camera.hpp"
+#include "engine/FrameTimer.hpp"
+#include "scene/Scene.hpp"
+#include "scene/Lighting.hpp"
+#include "animation/BezierCurve.hpp"
+#include "animation/CameraAnimator.hpp"
+#include "debug/DebugDraw.hpp"
+#include "debug/Telemetry.hpp"
+
+#include <filesystem>
+#include <iostream>
+#include <vector>
+
+// ---------------------------------------------------------------- settings
+
+constexpr int   WINDOW_WIDTH        = 1200;
+constexpr int   WINDOW_HEIGHT       = 900;
+constexpr double MAX_FPS            = 120.0;    // 0 = unlimited
+
+constexpr float CAMERA_NORMAL_SPEED = 5.0f;     // world units per second
+constexpr float CAMERA_SUPER_SPEED  = 10.0f;    // with Left Shift
+constexpr float SCENE_ROTATION_SPEED = 120.0f;  // degrees per second (Q / E)
+constexpr float MOUSE_SENSITIVITY   = 0.05f;    // degrees per pixel
+constexpr float CAMERA_PATH_SPEED   = 15.0f;    // world units per second (P)
+
+constexpr float FIELD_OF_VIEW = 55.0f;          // degrees, vertical
+constexpr float NEAR_PLANE    = 0.1f;
+constexpr float FAR_PLANE     = 1000.0f;
+
+// ---------------------------------------------------------------- window & timing
+
+gps::Window myWindow;
+gps::FrameTimer frameTimer(MAX_FPS);
+gps::Telemetry telemetry("Project");
+
+// ---------------------------------------------------------------- matrices
+
+glm::mat4 view;
+glm::mat4 projection;
+
+// ---------------------------------------------------------------- shaders & uniforms
+
+gps::Shader myBasicShader;
+
+GLint viewLoc;
+GLint projectionLoc;
+gps::SceneUniforms sceneUniforms;   // model, normalMatrix, diffuseTexture
+
+// ---------------------------------------------------------------- camera
+
+gps::Camera myCamera(
+    glm::vec3(0.0f, 4.0f, 15.0f),    // position
+    glm::vec3(0.0f, 5.0f, -10.0f),   // target
+    glm::vec3(0.0f, 1.0f, 0.0f));    // up
+
+gps::CameraAnimator cameraAnimator;
+int currentViewpoint = 0;            // C key: cycles through the path's control points
+
+// ---------------------------------------------------------------- scene
+
+gps::Scene scene;
+gps::Lighting lighting;
+float sceneRotation = 0.0f;          // degrees, Q / E
+
+// ---------------------------------------------------------------- debug
+
+gps::DebugDraw debugDraw;
+bool showDebug = false;              // K
+bool wireframe = false;              // F
+std::vector<glm::vec3> cameraPathSamples;
+
+// ---------------------------------------------------------------- input state
+
+bool pressedKeys[1024];
+bool firstMouse = true;
+double lastMouseX = 0.0;
+double lastMouseY = 0.0;
+
+
+GLenum glCheckError_(const char *file, int line)
+{
+	GLenum errorCode;
+	while ((errorCode = glGetError()) != GL_NO_ERROR) {
+		std::string error;
+		switch (errorCode) {
+            case GL_INVALID_ENUM:
+                error = "INVALID_ENUM";
+                break;
+            case GL_INVALID_VALUE:
+                error = "INVALID_VALUE";
+                break;
+            case GL_INVALID_OPERATION:
+                error = "INVALID_OPERATION";
+                break;
+            case GL_OUT_OF_MEMORY:
+                error = "OUT_OF_MEMORY";
+                break;
+            case GL_INVALID_FRAMEBUFFER_OPERATION:
+                error = "INVALID_FRAMEBUFFER_OPERATION";
+                break;
+        }
+		std::cout << "\n" << error << " | " << file << " (" << line << ")" << std::endl;
+	}
+	return errorCode;
+}
+#define glCheckError() glCheckError_(__FILE__, __LINE__)
+
+// recompute the projection matrix for the current framebuffer size and send it
+void updateProjection() {
+    const WindowDimensions dims = myWindow.getWindowDimensions();
+    projection = glm::perspective(glm::radians(FIELD_OF_VIEW),
+                                  static_cast<float>(dims.width) / static_cast<float>(dims.height),
+                                  NEAR_PLANE, FAR_PLANE);
+    myBasicShader.useShaderProgram();
+    glUniformMatrix4fv(projectionLoc, 1, GL_FALSE, glm::value_ptr(projection));
+}
+
+void windowResizeCallback(GLFWwindow* window, int /*width*/, int /*height*/) {
+    // width/height are in screen points; on Retina the framebuffer has 2x the pixels,
+    // and the viewport / aspect ratio need the framebuffer size
+    int fbWidth, fbHeight;
+    glfwGetFramebufferSize(window, &fbWidth, &fbHeight);
+    if (fbWidth == 0 || fbHeight == 0) {
+        return;   // minimized
+    }
+
+    myWindow.setWindowDimensions({fbWidth, fbHeight});
+    glViewport(0, 0, fbWidth, fbHeight);
+    updateProjection();
+}
+
+void keyboardCallback(GLFWwindow* window, int key, int /*scancode*/, int action, int /*mode*/) {
+    if (action == GLFW_PRESS) {
+        switch (key) {
+            case GLFW_KEY_ESCAPE:
+                glfwSetWindowShouldClose(window, GL_TRUE);
+                break;
+
+            case GLFW_KEY_TAB: {   // capture / release the mouse cursor
+                const bool captured = glfwGetInputMode(window, GLFW_CURSOR) == GLFW_CURSOR_DISABLED;
+                glfwSetInputMode(window, GLFW_CURSOR, captured ? GLFW_CURSOR_NORMAL : GLFW_CURSOR_DISABLED);
+                firstMouse = true;   // avoid a jump when the cursor is captured again
+                break;
+            }
+
+            case GLFW_KEY_F:       // solid <-> wireframe
+                wireframe = !wireframe;
+                break;
+
+            case GLFW_KEY_K:       // debug drawing (camera path, control points)
+                showDebug = !showDebug;
+                break;
+
+            case GLFW_KEY_V:       // flashlight
+                lighting.flashlight.enabled = !lighting.flashlight.enabled;
+                break;
+
+            case GLFW_KEY_P:       // fly along the camera path
+                cameraAnimator.start();
+                break;
+
+            case GLFW_KEY_C: {     // jump to the next control point, looking at the stall
+                const std::vector<glm::vec3> points = cameraAnimator.getPath().getControlPoints();
+                myCamera.setPosition(points[currentViewpoint % points.size()]);
+                myCamera.lookAt(glm::vec3(0.0f, 2.0f, 0.0f));
+                currentViewpoint++;
+                break;
+            }
+
+            default:
+                break;
+        }
+    }
+
+    // held keys, read every frame in processMovement()
+    if (key >= 0 && key < 1024) {
+        if (action == GLFW_PRESS) {
+            pressedKeys[key] = true;
+        } else if (action == GLFW_RELEASE) {
+            pressedKeys[key] = false;
+        }
+    }
+}
+
+void mouseCallback(GLFWwindow* window, double xpos, double ypos) {
+    if (glfwGetInputMode(window, GLFW_CURSOR) != GLFW_CURSOR_DISABLED) {
+        return;   // cursor released with TAB
+    }
+    if (cameraAnimator.isActive()) {
+        return;   // the animation controls the view
+    }
+
+    if (firstMouse) {
+        lastMouseX = xpos;
+        lastMouseY = ypos;
+        firstMouse = false;
+        return;
+    }
+
+    const float dx = static_cast<float>(xpos - lastMouseX) * MOUSE_SENSITIVITY;
+    const float dy = static_cast<float>(ypos - lastMouseY) * MOUSE_SENSITIVITY;
+    lastMouseX = xpos;
+    lastMouseY = ypos;
+
+    // screen y grows downward, looking up should increase pitch -> minus
+    myCamera.rotateBy(-dy, dx);
+}
+
+void processMovement(float dt) {
+    if (pressedKeys[GLFW_KEY_Q]) sceneRotation += SCENE_ROTATION_SPEED * dt;
+    if (pressedKeys[GLFW_KEY_E]) sceneRotation -= SCENE_ROTATION_SPEED * dt;
+
+    if (cameraAnimator.isActive()) {
+        cameraAnimator.update(dt, myCamera);
+        return;   // no manual movement during the animation
+    }
+
+    const float speed = pressedKeys[GLFW_KEY_LEFT_SHIFT] ? CAMERA_SUPER_SPEED : CAMERA_NORMAL_SPEED;
+    const float step = speed * dt;
+
+    if (pressedKeys[GLFW_KEY_W]) myCamera.move(gps::MOVE_FORWARD,  step);
+    if (pressedKeys[GLFW_KEY_S]) myCamera.move(gps::MOVE_BACKWARD, step);
+    if (pressedKeys[GLFW_KEY_A]) myCamera.move(gps::MOVE_LEFT,     step);
+    if (pressedKeys[GLFW_KEY_D]) myCamera.move(gps::MOVE_RIGHT,    step);
+}
+
+void initOpenGLWindow() {
+    myWindow.Create(WINDOW_WIDTH, WINDOW_HEIGHT, "Project");
+    glfwSwapInterval(0);   // no vsync: the frame rate is limited by FrameTimer (MAX_FPS)
+}
+
+void setWindowCallbacks() {
+	glfwSetWindowSizeCallback(myWindow.getWindow(), windowResizeCallback);
+    glfwSetKeyCallback(myWindow.getWindow(), keyboardCallback);
+    glfwSetCursorPosCallback(myWindow.getWindow(), mouseCallback);
+    glfwSetInputMode(myWindow.getWindow(), GLFW_CURSOR, GLFW_CURSOR_DISABLED);
+}
+
+void initOpenGLState() {
+	glClearColor(0.8f, 0.8f, 0.8f, 1.0f);
+	glViewport(0, 0, myWindow.getWindowDimensions().width, myWindow.getWindowDimensions().height);
+    glEnable(GL_FRAMEBUFFER_SRGB);   // gamma-correct output (textures are loaded as sRGB)
+	glEnable(GL_DEPTH_TEST);         // enable depth-testing
+	glDepthFunc(GL_LESS);            // depth-testing interprets a smaller value as "closer"
+	glEnable(GL_CULL_FACE);          // cull face
+	glCullFace(GL_BACK);             // cull back face
+	glFrontFace(GL_CCW);             // GL_CCW for counter clock-wise
+}
+
+// the scene content: which models exist and where they stand
+void initModels() {
+    scene.init();
+
+    scene.loadModel("stall",   "assets/models/stall/stall.obj");
+    scene.loadModel("house",   "assets/models/scene/house.obj");
+    scene.loadModel("tree",    "assets/models/scene/tree.obj");
+    scene.loadModel("cottage", "assets/models/cottage/Cottage.obj");
+
+    // the stall's .obj has no .mtl, so its texture is loaded separately
+    scene.loadTexture("stall", "assets/models/stall/stall_texture.png");
+
+    //          model      texture   position                   rotation Y
+    scene.place("stall",   "stall",  glm::vec3(  0.0f, 0.0f, 0.0f), 180.0f);
+    scene.place("house",   "",       glm::vec3(-12.0f, 0.0f, 0.0f),  90.0f);
+    scene.place("tree",    "",       glm::vec3( -5.0f, 0.0f, 8.0f));
+    scene.place("cottage", "",       glm::vec3( 12.0f, 0.0f, 0.0f), 180.0f);
+}
+
+void initShaders() {
+	myBasicShader.loadShader("shaders/basic.vert", "shaders/basic.frag");
+    debugDraw.init("shaders/debug.vert", "shaders/debug.frag");
+}
+
+void initUniforms() {
+	myBasicShader.useShaderProgram();
+
+    viewLoc       = glGetUniformLocation(myBasicShader.shaderProgram, "view");
+    projectionLoc = glGetUniformLocation(myBasicShader.shaderProgram, "projection");
+
+    sceneUniforms.model          = glGetUniformLocation(myBasicShader.shaderProgram, "model");
+    sceneUniforms.normalMatrix   = glGetUniformLocation(myBasicShader.shaderProgram, "normalMatrix");
+    sceneUniforms.diffuseTexture = glGetUniformLocation(myBasicShader.shaderProgram, "diffuseTexture");
+
+    updateProjection();
+
+    // lights
+    lighting.init(myBasicShader);
+    lighting.sun.direction = glm::vec3(0.0f, 1.0f, 1.0f);
+    lighting.sun.color     = glm::vec3(0.2f, 0.2f, 0.25f);   // dim, bluish: night
+    lighting.flashlight.color = glm::vec3(1.0f, 0.95f, 0.8f);
+}
+
+void initAnimation() {
+    cameraAnimator.setPath(gps::BezierCurve(
+        glm::vec3(  0.0f,  14.0f,  30.0f),
+        glm::vec3(-63.0f,  23.0f,  15.0f),
+        glm::vec3( 24.0f, -18.0f, -16.0f),
+        glm::vec3( 35.0f,  50.0f, -36.0f)));
+    cameraAnimator.setSpeed(CAMERA_PATH_SPEED);
+    cameraAnimator.lookAtTarget(glm::vec3(0.0f, 2.0f, 0.0f));   // the stall
+
+    cameraPathSamples = cameraAnimator.getPath().sample(50);    // for debug drawing
+}
+
+void renderScene() {
+    glPolygonMode(GL_FRONT_AND_BACK, wireframe ? GL_LINE : GL_FILL);
+	glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+
+    view = myCamera.getViewMatrix();
+
+    myBasicShader.useShaderProgram();
+    glUniformMatrix4fv(viewLoc, 1, GL_FALSE, glm::value_ptr(view));
+    lighting.upload(view);
+
+    const glm::mat4 sceneTransform =
+        glm::rotate(glm::mat4(1.0f), glm::radians(sceneRotation), glm::vec3(0.0f, 1.0f, 0.0f));
+    scene.draw(myBasicShader, sceneUniforms, view, sceneTransform);
+
+    if (showDebug) {
+        debugDraw.drawPath(cameraPathSamples, glm::vec3(0.2f, 0.6f, 1.0f), view, projection, 6.0f);
+        debugDraw.drawPath(cameraAnimator.getPath().getControlPoints(),
+                           glm::vec3(1.0f, 0.3f, 0.3f), view, projection, 16.0f);
+    }
+}
+
+void cleanup() {
+    std::cout << std::endl;   // move past the telemetry status line
+    debugDraw.destroy();
+    scene.clear();            // GPU resources must be freed while the context still exists
+    myWindow.Delete();
+}
+
+int main(int argc, const char * argv[]) {
+    (void)argc;
+    (void)argv;
+
+#ifdef PROJECT_ROOT
+    // run from the project folder, so "shaders/..." and "assets/..." are found
+    // no matter which folder CLion starts the program in
+    std::filesystem::current_path(PROJECT_ROOT);
+#endif
+
+    try {
+        initOpenGLWindow();
+    } catch (const std::exception& e) {
+        std::cerr << e.what() << std::endl;
+        return EXIT_FAILURE;
+    }
+
+    try {
+        initOpenGLState();
+        initModels();
+        initShaders();
+        initUniforms();
+        initAnimation();
+        setWindowCallbacks();
+    } catch (const std::exception& e) {
+        std::cerr << e.what() << std::endl;
+        cleanup();
+        return EXIT_FAILURE;
+    }
+
+	glCheckError();
+
+    frameTimer.start();
+
+	// application loop
+	while (!glfwWindowShouldClose(myWindow.getWindow())) {
+        const float dt = frameTimer.tick();
+
+        processMovement(dt);
+	    renderScene();
+
+		glfwPollEvents();
+		glfwSwapBuffers(myWindow.getWindow());
+
+        telemetry.update(dt, myWindow.getWindow(), myCamera);
+		glCheckError();
+
+        frameTimer.waitForNextFrame();
+	}
+
+	cleanup();
+
+    return EXIT_SUCCESS;
+}

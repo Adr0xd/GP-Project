@@ -1,0 +1,8 @@
+newmtl grass
+Ka 1 1 1
+Kd 1 1 1
+Ks 0 0 0
+Ns 1
+map_Ka grass.png
+map_Kd grass.png
+
