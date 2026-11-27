@@ -11,11 +11,13 @@ layout(location = 2) in vec2 vTexCoords;
 out vec3 fPosEye;      // position in eye space (camera at the origin)
 out vec3 fNormalEye;   // normal in eye space (normalized in the fragment shader)
 out vec2 fTexCoords;
+out vec4 fPosLightSpace;
 
 uniform mat4 model;
 uniform mat4 view;
 uniform mat4 projection;
 uniform mat3 normalMatrix;   // mat3(inverseTranspose(view * model))
+uniform mat4 lightSpaceTrMatrix;
 
 void main()
 {
@@ -24,6 +26,7 @@ void main()
     fPosEye     = posEye.xyz;
     fNormalEye  = normalMatrix * vNormal;
     fTexCoords  = vTexCoords;
+    fPosLightSpace = lightSpaceTrMatrix * model * vec4(vPosition, 1.0);
 
     gl_Position = projection * posEye;
 }

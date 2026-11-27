@@ -1,3 +1,4 @@
+#include "scene/ShadowMap.h"
 #if defined (__APPLE__)
     #define GLFW_INCLUDE_GLCOREARB
     #define GL_SILENCE_DEPRECATION
@@ -60,6 +61,10 @@ gps::Shader myBasicShader;
 
 GLint viewLoc;
 GLint projectionLoc;
+
+GLint lightSpaceLoc;
+GLint shadowMapLoc;
+
 gps::SceneUniforms sceneUniforms;   // model, normalMatrix, diffuseTexture
 
 // ---------------------------------------------------------------- camera
@@ -77,6 +82,7 @@ int currentViewpoint = 0;            // C key: cycles through the path's control
 gps::Scene scene;
 gps::Lighting lighting;
 float sceneRotation = 0.0f;          // degrees, Q / E
+gps::ShadowMap shadowMap;
 
 // ---------------------------------------------------------------- debug
 
@@ -272,6 +278,10 @@ void initModels() {
     scene.loadModel("tree",    "assets/models/scene/tree.obj");
     scene.loadModel("cottage", "assets/models/cottage/Cottage.obj");
 
+    //gound
+    scene.loadModel("ground", "assets/models/scene/ground.obj");
+
+
     // the stall's .obj has no .mtl, so its texture is loaded separately
     scene.loadTexture("stall", "assets/models/stall/stall_texture.png");
 
@@ -280,15 +290,21 @@ void initModels() {
     scene.place("house",   "",       glm::vec3(-12.0f, 0.0f, 0.0f),  90.0f);
     scene.place("tree",    "",       glm::vec3( -5.0f, 0.0f, 8.0f));
     scene.place("cottage", "",       glm::vec3( 12.0f, 0.0f, 0.0f), 180.0f);
+    scene.place("ground", "", glm::vec3(0.0f, -0.01f, 0.0f));
 }
 
 void initShaders() {
 	myBasicShader.loadShader("shaders/basic.vert", "shaders/basic.frag");
     debugDraw.init("shaders/debug.vert", "shaders/debug.frag");
+    shadowMap.init(2048, 2048, "shaders/depth.vert", "shaders/depth.frag");
 }
 
 void initUniforms() {
 	myBasicShader.useShaderProgram();
+
+    lightSpaceLoc = glGetUniformLocation(myBasicShader.shaderProgram, "lightSpaceTrMatrix");
+    shadowMapLoc  = glGetUniformLocation(myBasicShader.shaderProgram, "shadowMap");
+    glUniform1i(shadowMapLoc, 3);   // the sampler reads texture unit 3: set once, never changes
 
     viewLoc       = glGetUniformLocation(myBasicShader.shaderProgram, "view");
     projectionLoc = glGetUniformLocation(myBasicShader.shaderProgram, "projection");
@@ -319,17 +335,32 @@ void initAnimation() {
 }
 
 void renderScene() {
+
+    view = myCamera.getViewMatrix();
+    const glm::mat4 sceneTransform = glm::rotate(glm::mat4(1.0f), glm::radians(sceneRotation), glm::vec3(0, 1, 0));
+    const glm::mat4 lightSpace = shadowMap.computeLightSpaceMatrix(lighting.sun.direction);
+
+    glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);            // always solid here, even in wireframe mode
+    shadowMap.beginDepthPass(lightSpace);
+    scene.draw(shadowMap.getShader(), shadowMap.getUniforms(), view, sceneTransform);
+    shadowMap.endDepthPass();
+
+    const WindowDimensions dims = myWindow.getWindowDimensions();
+    glViewport(0, 0, dims.width, dims.height);
+
     glPolygonMode(GL_FRONT_AND_BACK, wireframe ? GL_LINE : GL_FILL);
 	glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 
-    view = myCamera.getViewMatrix();
 
     myBasicShader.useShaderProgram();
     glUniformMatrix4fv(viewLoc, 1, GL_FALSE, glm::value_ptr(view));
     lighting.upload(view);
 
-    const glm::mat4 sceneTransform =
-        glm::rotate(glm::mat4(1.0f), glm::radians(sceneRotation), glm::vec3(0.0f, 1.0f, 0.0f));
+    glUniformMatrix4fv(lightSpaceLoc, 1, GL_FALSE, glm::value_ptr(lightSpace));   // same matrix as pass 1
+    glActiveTexture(GL_TEXTURE3);
+    glBindTexture(GL_TEXTURE_2D, shadowMap.getDepthTexture());
+
+    // sceneTransform = glm::rotate(glm::mat4(1.0f), glm::radians(sceneRotation), glm::vec3(0.0f, 1.0f, 0.0f));
     scene.draw(myBasicShader, sceneUniforms, view, sceneTransform);
 
     if (showDebug) {
@@ -342,11 +373,12 @@ void renderScene() {
 void cleanup() {
     std::cout << std::endl;   // move past the telemetry status line
     debugDraw.destroy();
+    shadowMap.destroy();
     scene.clear();            // GPU resources must be freed while the context still exists
     myWindow.Delete();
 }
 
-int main(int argc, const char * argv[]) {
+int main(const int argc, const char * argv[]) {
     (void)argc;
     (void)argv;
 

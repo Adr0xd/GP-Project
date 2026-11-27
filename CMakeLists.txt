@@ -38,6 +38,8 @@ add_executable(Project
         # third-party loaders
         external/tiny_obj_loader.cpp
         external/stb_image.cpp
+        src/scene/ShadowMap.cpp
+        src/scene/ShadowMap.h
 )
 
 # #include "engine/Camera.hpp" etc. are relative to src/, the loaders live in external/

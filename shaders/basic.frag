@@ -8,6 +8,9 @@ in vec3 fPosEye;
 in vec3 fNormalEye;
 in vec2 fTexCoords;
 
+in vec4 fPosLightSpace;
+uniform sampler2D shadowMap;
+
 out vec4 fColor;
 
 uniform sampler2D diffuseTexture;
@@ -42,6 +45,17 @@ vec3 blinnPhong(vec3 L, vec3 N, vec3 V, vec3 color, vec3 texColor)
     return diff * color * texColor + specularStrength * spec * color;
 }
 
+float computeShadow(vec3 N, vec3 L)
+{
+    vec3 coords = fPosLightSpace.xyz / fPosLightSpace.w;   // perspective divide
+    coords = coords * 0.5 + 0.5;                           // [-1,1] → [0,1]
+    if (coords.z > 1.0) return 0.0;                        // beyond the light's far plane: lit
+
+    float closestDepth = texture(shadowMap, coords.xy).r;
+    float bias = max(0.005 * (1.0 - dot(N, L)), 0.0005);
+    return (coords.z - bias > closestDepth) ? 1.0 : 0.0;
+}
+
 void main()
 {
     vec3 N = normalize(fNormalEye);    // re-normalize: interpolation shortens it
@@ -50,7 +64,8 @@ void main()
 
     // 1. directional light - the only ambient term
     vec3 color = ambientStrength * lightColor * texColor;
-    color += blinnPhong(normalize(lightDir), N, V, lightColor, texColor);
+    float shadow = computeShadow(N, normalize(lightDir));
+    color += (1.0 - shadow) * blinnPhong(normalize(lightDir), N, V, lightColor, texColor);
 
     // 2. flashlight: at the eye-space origin, pointing down -Z
     if (flashlightOn) {
