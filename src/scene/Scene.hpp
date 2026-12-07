@@ -19,6 +19,7 @@ namespace gps {
         Model3D* model;          // not owned: the Scene owns all models
         GLuint texture;          // 0 = use the textures from the model's .mtl file
         glm::mat4 transform;     // model matrix: position, rotation, scale
+        float reflectivity = 0.0f;
     };
 
     // uniform locations the Scene needs to draw objects with a shader
@@ -26,6 +27,7 @@ namespace gps {
         GLint model = -1;
         GLint normalMatrix = -1;
         GLint diffuseTexture = -1;
+        GLint reflectivity = -1;
     };
 
     // Owns all models, textures and placed objects, and draws them.

@@ -73,6 +73,7 @@ namespace gps {
 
             glUniformMatrix4fv(uniforms.model, 1, GL_FALSE, glm::value_ptr(model));
             glUniformMatrix3fv(uniforms.normalMatrix, 1, GL_FALSE, glm::value_ptr(normalMatrix));
+            glUniform1f(uniforms.reflectivity, object.reflectivity);
 
             object.model->Draw(shader);
         }

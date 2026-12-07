@@ -40,6 +40,9 @@ add_executable(Project
         external/stb_image.cpp
         src/scene/ShadowMap.cpp
         src/scene/ShadowMap.h
+
+        #skybox
+        src/engine/SkyBox.cpp
 )
 
 # #include "engine/Camera.hpp" etc. are relative to src/, the loaders live in external/

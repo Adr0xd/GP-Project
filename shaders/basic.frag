@@ -35,6 +35,10 @@ const float outerCut = 0.9537;   // cos(17.5 deg): dark outside, smooth fade bet
 const float attLinear    = 0.045;
 const float attQuadratic = 0.0075;
 
+uniform samplerCube skybox;
+uniform float reflectivity;
+uniform mat4 view;     // same uniform as in basic.vert: one value, shared by both stages
+
 // diffuse + specular contribution of one light
 // L = direction from the fragment toward the light (normalized)
 vec3 blinnPhong(vec3 L, vec3 N, vec3 V, vec3 color, vec3 texColor)
@@ -78,6 +82,12 @@ void main()
 
         color += cone * att * blinnPhong(L, N, V, flashColor, texColor);
     }
+
+    vec3 I = normalize(fPosEye);                    // camera → fragment (incident ray)
+    vec3 R = reflect(I, N);                         // bounced ray, eye space
+    vec3 Rworld = transpose(mat3(view)) * R;        // eye → world: undo the camera's rotation
+    vec3 envColor = texture(skybox, Rworld).rgb;
+    color = mix(color, envColor, reflectivity);
 
     fColor = vec4(min(color, 1.0), 1.0);
 }

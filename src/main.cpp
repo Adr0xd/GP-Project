@@ -28,6 +28,10 @@
 #include <iostream>
 #include <vector>
 
+#include "engine/SkyBox.hpp"
+
+
+
 // ---------------------------------------------------------------- settings
 
 constexpr int   WINDOW_WIDTH        = 1200;
@@ -64,6 +68,7 @@ GLint projectionLoc;
 
 GLint lightSpaceLoc;
 GLint shadowMapLoc;
+GLint skyboxLoc;
 
 gps::SceneUniforms sceneUniforms;   // model, normalMatrix, diffuseTexture
 
@@ -97,6 +102,22 @@ bool pressedKeys[1024];
 bool firstMouse = true;
 double lastMouseX = 0.0;
 double lastMouseY = 0.0;
+
+// --------------------------- skybox
+
+gps::SkyBox mySkyBox;
+gps::Shader skyboxShader;
+
+void initSkybox() {
+    std::vector<const GLchar*> faces = {
+        "assets/skybox/night/right.png",  "assets/skybox/night/left.png",
+        "assets/skybox/night/top.png",    "assets/skybox/night/bottom.png",
+        "assets/skybox/night/back.png",   "assets/skybox/night/front.png"
+    };
+    mySkyBox.Load(faces);
+}
+
+// ---------------------------------------------
 
 
 GLenum glCheckError_(const char *file, int line)
@@ -278,7 +299,7 @@ void initModels() {
     scene.loadModel("tree",    "assets/models/scene/tree.obj");
     scene.loadModel("cottage", "assets/models/cottage/Cottage.obj");
 
-    //gound
+    //ground
     scene.loadModel("ground", "assets/models/scene/ground.obj");
 
 
@@ -288,15 +309,21 @@ void initModels() {
     //          model      texture   position                   rotation Y
     scene.place("stall",   "stall",  glm::vec3(  0.0f, 0.0f, 0.0f), 180.0f);
     scene.place("house",   "",       glm::vec3(-12.0f, 0.0f, 0.0f),  90.0f);
-    scene.place("tree",    "",       glm::vec3( -5.0f, 0.0f, 8.0f));
+    scene.place("tree",    "",       glm::vec3( 0.0f, 0.0f, 8.0f));
     scene.place("cottage", "",       glm::vec3( 12.0f, 0.0f, 0.0f), 180.0f);
     scene.place("ground", "", glm::vec3(0.0f, -0.01f, 0.0f));
+
+    // refelctive object
+    scene.loadModel("teapot", "assets/models/teapot/teapot20segUT.obj");
+    size_t teapot = scene.place("teapot", "", glm::vec3(4.0f, 0.5f, 6.0f), 180.0f, 1.5f);
+    scene.getObjects()[teapot].reflectivity = 0.85f;
 }
 
 void initShaders() {
 	myBasicShader.loadShader("shaders/basic.vert", "shaders/basic.frag");
     debugDraw.init("shaders/debug.vert", "shaders/debug.frag");
     shadowMap.init(2048, 2048, "shaders/depth.vert", "shaders/depth.frag");
+    skyboxShader.loadShader("shaders/skyboxShader.vert", "shaders/skyboxShader.frag");
 }
 
 void initUniforms() {
@@ -306,12 +333,16 @@ void initUniforms() {
     shadowMapLoc  = glGetUniformLocation(myBasicShader.shaderProgram, "shadowMap");
     glUniform1i(shadowMapLoc, 3);   // the sampler reads texture unit 3: set once, never changes
 
+    skyboxLoc = glGetUniformLocation(myBasicShader.shaderProgram, "skybox");
+    glUniform1i(skyboxLoc, 4);
+
     viewLoc       = glGetUniformLocation(myBasicShader.shaderProgram, "view");
     projectionLoc = glGetUniformLocation(myBasicShader.shaderProgram, "projection");
 
     sceneUniforms.model          = glGetUniformLocation(myBasicShader.shaderProgram, "model");
     sceneUniforms.normalMatrix   = glGetUniformLocation(myBasicShader.shaderProgram, "normalMatrix");
     sceneUniforms.diffuseTexture = glGetUniformLocation(myBasicShader.shaderProgram, "diffuseTexture");
+    sceneUniforms.reflectivity = glGetUniformLocation(myBasicShader.shaderProgram, "reflectivity");
 
     updateProjection();
 
@@ -360,8 +391,12 @@ void renderScene() {
     glActiveTexture(GL_TEXTURE3);
     glBindTexture(GL_TEXTURE_2D, shadowMap.getDepthTexture());
 
+    glActiveTexture(GL_TEXTURE4);                                    // new
+    glBindTexture(GL_TEXTURE_CUBE_MAP, mySkyBox.GetTextureId());     // new
+
     // sceneTransform = glm::rotate(glm::mat4(1.0f), glm::radians(sceneRotation), glm::vec3(0.0f, 1.0f, 0.0f));
     scene.draw(myBasicShader, sceneUniforms, view, sceneTransform);
+    mySkyBox.Draw(skyboxShader, view, projection);
 
     if (showDebug) {
         debugDraw.drawPath(cameraPathSamples, glm::vec3(0.2f, 0.6f, 1.0f), view, projection, 6.0f);
@@ -398,6 +433,7 @@ int main(const int argc, const char * argv[]) {
     try {
         initOpenGLState();
         initModels();
+        initSkybox();
         initShaders();
         initUniforms();
         initAnimation();
