@@ -11,7 +11,7 @@ namespace gps {
 
     Telemetry::Telemetry(std::string windowTitle) : baseTitle(std::move(windowTitle)) {}
 
-    void Telemetry::update(float dt, GLFWwindow* window, const Camera& camera) {
+    void Telemetry::update(float dt, GLFWwindow* window, const Camera& camera, float elapsed_time) {
         frames++;
         fpsAccumulator += dt;
         printAccumulator += dt;
@@ -34,8 +34,8 @@ namespace gps {
             const glm::vec3 p = camera.getPosition();
             const float yawDisplay = std::fmod(camera.getYaw() + 360.0f, 360.0f);
 
-            std::printf("\r%6.2f ms | %4d FPS | cam (%7.2f, %7.2f, %7.2f) yaw %6.1f pitch %6.1f   ",
-                        frameMs, fps, p.x, p.y, p.z, yawDisplay, camera.getPitch());
+            std::printf("\r%6.2f ms | %4d FPS | cam (%7.2f, %7.2f, %7.2f) yaw %6.1f pitch %6.1f | Time Elapsed (sec): %7.2f",
+                        frameMs, fps, p.x, p.y, p.z, yawDisplay, camera.getPitch(), elapsed_time);
             std::fflush(stdout);
 
             printAccumulator = 0.0f;

@@ -18,7 +18,7 @@ namespace gps {
         explicit Telemetry(std::string windowTitle = "OpenGL Project");
 
         // call once per frame
-        void update(float dt, GLFWwindow* window, const Camera& camera);
+        void update(float dt, GLFWwindow* window, const Camera& camera, float elapsed_time);
 
     private:
         std::string baseTitle;

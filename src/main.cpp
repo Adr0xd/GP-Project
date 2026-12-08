@@ -12,6 +12,7 @@
 #include <glm/glm.hpp>                    // core glm functionality
 #include <glm/gtc/matrix_transform.hpp>   // translate, rotate, scale, perspective
 #include <glm/gtc/type_ptr.hpp>           // value_ptr: glm types -> float* for OpenGL
+#include <glm/gtc/constants.hpp>
 
 #include "engine/Window.h"
 #include "engine/Shader.hpp"
@@ -24,9 +25,13 @@
 #include "debug/DebugDraw.hpp"
 #include "debug/Telemetry.hpp"
 
+#include <algorithm>
+#include <cmath>
 #include <filesystem>
 #include <iostream>
 #include <vector>
+#include <random>
+
 
 #include "engine/SkyBox.hpp"
 
@@ -40,7 +45,6 @@ constexpr double MAX_FPS            = 120.0;    // 0 = unlimited
 
 constexpr float CAMERA_NORMAL_SPEED = 5.0f;     // world units per second
 constexpr float CAMERA_SUPER_SPEED  = 10.0f;    // with Left Shift
-constexpr float SCENE_ROTATION_SPEED = 120.0f;  // degrees per second (Q / E)
 constexpr float MOUSE_SENSITIVITY   = 0.05f;    // degrees per pixel
 constexpr float CAMERA_PATH_SPEED   = 15.0f;    // world units per second (P)
 
@@ -48,6 +52,7 @@ constexpr float FIELD_OF_VIEW = 55.0f;          // degrees, vertical
 constexpr float NEAR_PLANE    = 0.1f;
 constexpr float FAR_PLANE     = 1000.0f;
 
+float sunAngle = 45.0f;
 // ---------------------------------------------------------------- window & timing
 
 gps::Window myWindow;
@@ -74,7 +79,7 @@ gps::SceneUniforms sceneUniforms;   // model, normalMatrix, diffuseTexture
 
 // ---------------------------------------------------------------- camera
 
-gps::Camera myCamera(
+gps::Camera camera(
     glm::vec3(0.0f, 4.0f, 15.0f),    // position
     glm::vec3(0.0f, 5.0f, -10.0f),   // target
     glm::vec3(0.0f, 1.0f, 0.0f));    // up
@@ -86,7 +91,6 @@ int currentViewpoint = 0;            // C key: cycles through the path's control
 
 gps::Scene scene;
 gps::Lighting lighting;
-float sceneRotation = 0.0f;          // degrees, Q / E
 gps::ShadowMap shadowMap;
 
 // ---------------------------------------------------------------- debug
@@ -109,13 +113,15 @@ gps::SkyBox mySkyBox;
 gps::Shader skyboxShader;
 
 void initSkybox() {
-    std::vector<const GLchar*> faces = {
+    std::vector faces = {
         "assets/skybox/night/right.png",  "assets/skybox/night/left.png",
         "assets/skybox/night/top.png",    "assets/skybox/night/bottom.png",
         "assets/skybox/night/back.png",   "assets/skybox/night/front.png"
     };
     mySkyBox.Load(faces);
 }
+
+float elapsed_time = 0.0f;
 
 // ---------------------------------------------
 
@@ -204,8 +210,8 @@ void keyboardCallback(GLFWwindow* window, int key, int /*scancode*/, int action,
 
             case GLFW_KEY_C: {     // jump to the next control point, looking at the stall
                 const std::vector<glm::vec3> points = cameraAnimator.getPath().getControlPoints();
-                myCamera.setPosition(points[currentViewpoint % points.size()]);
-                myCamera.lookAt(glm::vec3(0.0f, 2.0f, 0.0f));
+                camera.setPosition(points[currentViewpoint % points.size()]);
+                camera.lookAt(glm::vec3(0.0f, 2.0f, 0.0f));
                 currentViewpoint++;
                 break;
             }
@@ -246,25 +252,34 @@ void mouseCallback(GLFWwindow* window, double xpos, double ypos) {
     lastMouseY = ypos;
 
     // screen y grows downward, looking up should increase pitch -> minus
-    myCamera.rotateBy(-dy, dx);
+    camera.rotateBy(-dy, dx);
 }
 
 void processMovement(float dt) {
-    if (pressedKeys[GLFW_KEY_Q]) sceneRotation += SCENE_ROTATION_SPEED * dt;
-    if (pressedKeys[GLFW_KEY_E]) sceneRotation -= SCENE_ROTATION_SPEED * dt;
+    // if (pressedKeys[GLFW_KEY_Q]) sceneRotation += SCENE_ROTATION_SPEED * dt;
+    // if (pressedKeys[GLFW_KEY_E]) sceneRotation -= SCENE_ROTATION_SPEED * dt;
 
     if (cameraAnimator.isActive()) {
-        cameraAnimator.update(dt, myCamera);
+        cameraAnimator.update(dt, camera);
         return;   // no manual movement during the animation
     }
 
     const float speed = pressedKeys[GLFW_KEY_LEFT_SHIFT] ? CAMERA_SUPER_SPEED : CAMERA_NORMAL_SPEED;
     const float step = speed * dt;
 
-    if (pressedKeys[GLFW_KEY_W]) myCamera.move(gps::MOVE_FORWARD,  step);
-    if (pressedKeys[GLFW_KEY_S]) myCamera.move(gps::MOVE_BACKWARD, step);
-    if (pressedKeys[GLFW_KEY_A]) myCamera.move(gps::MOVE_LEFT,     step);
-    if (pressedKeys[GLFW_KEY_D]) myCamera.move(gps::MOVE_RIGHT,    step);
+    if (pressedKeys[GLFW_KEY_W]) camera.move(gps::MOVE_FORWARD,  step);
+    if (pressedKeys[GLFW_KEY_S]) camera.move(gps::MOVE_BACKWARD, step);
+    if (pressedKeys[GLFW_KEY_A]) camera.move(gps::MOVE_LEFT,     step);
+    if (pressedKeys[GLFW_KEY_D]) camera.move(gps::MOVE_RIGHT,    step);
+}
+
+
+void updateWorld(float dt) {
+    sunAngle += 20.0f * dt;                                   // degrees per second
+    if (sunAngle >= 360.0f) sunAngle -= 360.0f;
+
+    const float a = glm::radians(sunAngle);
+    lighting.sun.direction = glm::vec3(std::cos(a), std::sin(a), 0.4f);
 }
 
 void initOpenGLWindow() {
@@ -322,7 +337,7 @@ void initModels() {
 void initShaders() {
 	myBasicShader.loadShader("shaders/basic.vert", "shaders/basic.frag");
     debugDraw.init("shaders/debug.vert", "shaders/debug.frag");
-    shadowMap.init(2048, 2048, "shaders/depth.vert", "shaders/depth.frag");
+    shadowMap.init(16384, 16384, "shaders/depth.vert", "shaders/depth.frag");
     skyboxShader.loadShader("shaders/skyboxShader.vert", "shaders/skyboxShader.frag");
 }
 
@@ -367,21 +382,19 @@ void initAnimation() {
 
 void renderScene() {
 
-    view = myCamera.getViewMatrix();
-    const glm::mat4 sceneTransform = glm::rotate(glm::mat4(1.0f), glm::radians(sceneRotation), glm::vec3(0, 1, 0));
+    view = camera.getViewMatrix();
     const glm::mat4 lightSpace = shadowMap.computeLightSpaceMatrix(lighting.sun.direction);
 
     glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);            // always solid here, even in wireframe mode
     shadowMap.beginDepthPass(lightSpace);
-    scene.draw(shadowMap.getShader(), shadowMap.getUniforms(), view, sceneTransform);
+    scene.draw(shadowMap.getShader(), shadowMap.getUniforms(), view);
     shadowMap.endDepthPass();
 
-    const WindowDimensions dims = myWindow.getWindowDimensions();
-    glViewport(0, 0, dims.width, dims.height);
+    const auto [width, height] = myWindow.getWindowDimensions();
+    glViewport(0, 0, width, height);
 
     glPolygonMode(GL_FRONT_AND_BACK, wireframe ? GL_LINE : GL_FILL);
 	glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
-
 
     myBasicShader.useShaderProgram();
     glUniformMatrix4fv(viewLoc, 1, GL_FALSE, glm::value_ptr(view));
@@ -395,7 +408,7 @@ void renderScene() {
     glBindTexture(GL_TEXTURE_CUBE_MAP, mySkyBox.GetTextureId());     // new
 
     // sceneTransform = glm::rotate(glm::mat4(1.0f), glm::radians(sceneRotation), glm::vec3(0.0f, 1.0f, 0.0f));
-    scene.draw(myBasicShader, sceneUniforms, view, sceneTransform);
+    scene.draw(myBasicShader, sceneUniforms, view);
     mySkyBox.Draw(skyboxShader, view, projection);
 
     if (showDebug) {
@@ -448,17 +461,17 @@ int main(const int argc, const char * argv[]) {
 
     frameTimer.start();
 
-	// application loop
 	while (!glfwWindowShouldClose(myWindow.getWindow())) {
         const float dt = frameTimer.tick();
 
         processMovement(dt);
+	    updateWorld(dt); // updates time elapsed since program start
 	    renderScene();
 
 		glfwPollEvents();
 		glfwSwapBuffers(myWindow.getWindow());
 
-        telemetry.update(dt, myWindow.getWindow(), myCamera);
+        telemetry.update(dt, myWindow.getWindow(), camera, elapsed_time);
 		glCheckError();
 
         frameTimer.waitForNextFrame();

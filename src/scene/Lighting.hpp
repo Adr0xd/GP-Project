@@ -9,7 +9,7 @@ namespace gps {
 
     // global light, infinitely far away (the sun / moon)
     struct DirectionalLight {
-        glm::vec3 direction = glm::vec3(0.0f, 1.0f, 1.0f);   // world space, pointing TOWARD the light
+        glm::vec3 direction = glm::vec3(1.0f, 1.0f, 1.0f);   // world space, pointing TOWARD the light
         glm::vec3 color     = glm::vec3(1.0f, 1.0f, 1.0f);
     };
 

@@ -53,6 +53,7 @@ namespace gps {
     }
 
     void ShadowMap::beginDepthPass(const glm::mat4& lightSpaceMatrix) {
+        glDisable(GL_CULL_FACE); // fix for the sun
         depthShader.useShaderProgram();
         glUniformMatrix4fv(lightSpaceLoc, 1, GL_FALSE, glm::value_ptr(lightSpaceMatrix));
         glViewport(0, 0, width, height);
@@ -62,6 +63,7 @@ namespace gps {
 
     void ShadowMap::endDepthPass() {
         glBindFramebuffer(GL_FRAMEBUFFER, 0);
+        glEnable(GL_CULL_FACE); // normal culling for the main pass with the objects
     }
 
     Shader& ShadowMap::getShader() {
