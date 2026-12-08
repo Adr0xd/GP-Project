@@ -20,7 +20,9 @@ namespace gps {
         GLuint texture;          // 0 = use the textures from the model's .mtl file
         glm::mat4 transform;     // model matrix: position, rotation, scale
         float reflectivity = 0.0f;
-        float collisionRadius = 0.0f;
+        bool solid = false;             // true = the camera cannot pass through it
+        glm::vec3 boundsMin = glm::vec3(0.0f);   // box around the model, in the model's own space
+        glm::vec3 boundsMax = glm::vec3(0.0f);
     };
 
     // uniform locations the Scene needs to draw objects with a shader

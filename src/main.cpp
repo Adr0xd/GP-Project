@@ -55,7 +55,7 @@ constexpr float CAMERA_RADIUS = 0.5f;           // collision
 
 float sunAngle = 45.0f;
 
-constexpr float DAY_SPEED = 6.0f;
+constexpr float DAY_SPEED = 2.0f;
 const glm::vec3 SUN_COLOR(1.0, 0.95f, 0.85f);
 const glm::vec3 MOON_COLOR(0.2f, 0.22f, 0.3f);
 
@@ -63,9 +63,9 @@ constexpr float OBJECT_MOVE_SPEED = 4.0f;
 constexpr float OBJECT_ROTATE_SPEED = 90.0f;
 constexpr float OBJECT_SCALE_SPEED = 0.8f;
 
-constexpr float EYE_HEIGHT = 3.0f;
-constexpr float GRAVITY = 20.0f;
-constexpr float JUMP_SPEED = 7.0f;
+constexpr float EYE_HEIGHT = 2.0f;
+constexpr float GRAVITY = 17.5f;
+constexpr float JUMP_SPEED = 7.5f;
 
 
 // ---------------------------------------------------------------- window & timing
@@ -230,13 +230,34 @@ float fogDensityNow() {
     return glm::mix(0.008f, 0.02f, nightFactor);
 }
 
-// collision:
+// collision: the box around a model, from its vertices, in the model's own space
+void computeBounds(gps::SceneObject& object) {
+    glm::vec3 lo(1e9f), hi(-1e9f);
+    for (const gps::Mesh& mesh : object.model->getMeshes()) {
+        for (const gps::Vertex& v : mesh.vertices) {
+            lo = glm::min(lo, v.Position);
+            hi = glm::max(hi, v.Position);
+        }
+    }
+    object.boundsMin = lo;
+    object.boundsMax = hi;
+}
+
+// collision
 bool collides(glm::vec3 point) {
     for (const gps::SceneObject& object : scene.getObjects()) {
-        if (object.collisionRadius <= 0.0f) continue;                 // no circle: can't collide
-        const glm::vec3 centre = glm::vec3(object.transform[3]);      // column 3 of the model matrix = position
-        const float distance = glm::length(glm::vec2(point.x - centre.x, point.z - centre.z));
-        if (distance < object.collisionRadius + CAMERA_RADIUS) {
+        if (!object.solid) continue;
+
+        // 1. bring the point into the model's own space: there the box is axis-aligned,
+        //    whatever the object's rotation and scale
+        const glm::vec3 local = glm::vec3(glm::inverse(object.transform) * glm::vec4(point, 1.0f));
+
+        // 2. the point of the box closest to it (clamp = push each coordinate inside the box)
+        const glm::vec3 closestLocal = glm::clamp(local, object.boundsMin, object.boundsMax);
+
+        // 3. back to the world, and measure there, so the radius is in world units
+        const glm::vec3 closest = glm::vec3(object.transform * glm::vec4(closestLocal, 1.0f));
+        if (glm::length(point - closest) < CAMERA_RADIUS) {
             return true;
         }
     }
@@ -535,12 +556,11 @@ void initModels() {
     size_t teapot = scene.place("teapot", "", glm::vec3(4.0f, 0.5f, 6.0f), 180.0f, 1.5f);
     scene.getObjects()[teapot].reflectivity = 0.85f;
 
+    // collision boxes: everything except the ground is solid
     for (gps::SceneObject& object : scene.getObjects()) {
-        if      (object.modelName == "stall")   object.collisionRadius = 4.0f;
-        else if (object.modelName == "house")   object.collisionRadius = 5.0f;
-        else if (object.modelName == "cottage") object.collisionRadius = 6.5f;
-        else if (object.modelName == "tree")    object.collisionRadius = 1.5f;
-        else if (object.modelName == "teapot")  object.collisionRadius = 1.5f;
+        if (object.modelName == "ground") continue;
+        object.solid = true;
+        computeBounds(object);
     }
 }
 
