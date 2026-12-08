@@ -53,6 +53,20 @@ constexpr float NEAR_PLANE    = 0.1f;
 constexpr float FAR_PLANE     = 1000.0f;
 
 float sunAngle = 45.0f;
+
+constexpr float DAY_SPEED = 6.0f;
+const glm::vec3 SUN_COLOR(1.0, 0.95f, 0.85f);
+const glm::vec3 MOON_COLOR(0.2f, 0.22f, 0.3f);
+
+constexpr float OBJECT_MOVE_SPEED = 4.0f;
+constexpr float OBJECT_ROTATE_SPEED = 90.0f;
+constexpr float OBJECT_SCALE_SPEED = 0.8f;
+
+constexpr float EYE_HEIGHT = 1.7f;
+constexpr float GRAVITY = 20.0f;
+constexpr float JUMP_SPEED = 7.0f;
+
+
 // ---------------------------------------------------------------- window & timing
 
 gps::Window myWindow;
@@ -109,8 +123,26 @@ double lastMouseY = 0.0;
 
 // --------------------------- skybox
 
-gps::SkyBox mySkyBox;
+gps::SkyBox nightSkyBox;
+gps::SkyBox daySkyBox;
 gps::Shader skyboxShader;
+
+// ---------------------- end skybox
+
+
+bool dayCyclePaused = false;
+float nightFactor = 0.0f; // 0 = day 1 = night between is in between
+GLint nightSkyboxLoc, nightFactorLoc;
+GLint skyNightSkyboxLoc, skyNightFactorLoc;
+
+bool fogEnabled = true;
+GLint fogDensityLoc, fogColorLoc;
+GLint skyFogDensityLoc, skyFogColorLoc;
+
+int selectedObject = -1;
+
+bool walkMode = false;
+float verticalVelocity = 0.0f;
 
 void initSkybox() {
     std::vector faces = {
@@ -118,7 +150,15 @@ void initSkybox() {
         "assets/skybox/night/top.png",    "assets/skybox/night/bottom.png",
         "assets/skybox/night/back.png",   "assets/skybox/night/front.png"
     };
-    mySkyBox.Load(faces);
+    nightSkyBox.Load(faces);
+
+
+    std::vector dayFaces = {
+        "assets/skybox/day/right.png",  "assets/skybox/day/left.png",
+        "assets/skybox/day/top.png",    "assets/skybox/day/bottom.png",
+        "assets/skybox/day/back.png",   "assets/skybox/day/front.png"
+    };
+    daySkyBox.Load(dayFaces);
 }
 
 float elapsed_time = 0.0f;
@@ -178,43 +218,135 @@ void windowResizeCallback(GLFWwindow* window, int /*width*/, int /*height*/) {
     updateProjection();
 }
 
+glm::vec3 fogColorNow() {
+    const glm::vec3 dayFog(0.55f, 0.6f, 0.68f);
+    const glm::vec3 nightFog(0.02f, 0.025f, 0.04f);
+    return glm::mix(dayFog, nightFog, nightFactor);
+}
+
+float fogDensityNow() {
+    if (!fogEnabled) return 0.0f;
+    return glm::mix(0.008f, 0.02f, nightFactor);
+}
+
 void keyboardCallback(GLFWwindow* window, int key, int /*scancode*/, int action, int /*mode*/) {
     if (action == GLFW_PRESS) {
         switch (key) {
-            case GLFW_KEY_ESCAPE:
-                glfwSetWindowShouldClose(window, GL_TRUE);
-                break;
-
-            case GLFW_KEY_TAB: {   // capture / release the mouse cursor
-                const bool captured = glfwGetInputMode(window, GLFW_CURSOR) == GLFW_CURSOR_DISABLED;
-                glfwSetInputMode(window, GLFW_CURSOR, captured ? GLFW_CURSOR_NORMAL : GLFW_CURSOR_DISABLED);
-                firstMouse = true;   // avoid a jump when the cursor is captured again
-                break;
-            }
-
-            case GLFW_KEY_F:       // solid <-> wireframe
-                wireframe = !wireframe;
-                break;
-
-            case GLFW_KEY_K:       // debug drawing (camera path, control points)
-                showDebug = !showDebug;
-                break;
-
-            case GLFW_KEY_V:       // flashlight
-                lighting.flashlight.enabled = !lighting.flashlight.enabled;
-                break;
-
-            case GLFW_KEY_P:       // fly along the camera path
-                cameraAnimator.start();
-                break;
-
-            case GLFW_KEY_C: {     // jump to the next control point, looking at the stall
+            // ------------------------------------------------ letters
+            case GLFW_KEY_B: break;   // free
+            case GLFW_KEY_C: {        // jump to the next control point, looking at the stall
                 const std::vector<glm::vec3> points = cameraAnimator.getPath().getControlPoints();
                 camera.setPosition(points[currentViewpoint % points.size()]);
                 camera.lookAt(glm::vec3(0.0f, 2.0f, 0.0f));
                 currentViewpoint++;
                 break;
             }
+            case GLFW_KEY_E: break;   // free
+            case GLFW_KEY_F:          // fog on off
+                fogEnabled = !fogEnabled;
+                break;
+            case GLFW_KEY_G:          // day / night switch
+                sunAngle = std::fmod(sunAngle + 180.0f, 360.0f);
+                break;
+            case GLFW_KEY_H: break;   // free
+            case GLFW_KEY_I: break;   // free
+            case GLFW_KEY_J: break;   // free
+            case GLFW_KEY_K:          // debug drawing (camera path, control points)
+                showDebug = !showDebug;
+                break;
+            case GLFW_KEY_L: break;   // free
+            case GLFW_KEY_M: break;   // free
+            case GLFW_KEY_N: break;   // free
+            case GLFW_KEY_O: break;   // free
+            case GLFW_KEY_P:          // fly along the camera path
+                cameraAnimator.start();
+                break;
+            case GLFW_KEY_Q:          // walk (gravity, jumping) <-> fly
+                walkMode = !walkMode;
+                verticalVelocity = 0.0f;
+                break;
+            case GLFW_KEY_R: break;   // free
+            case GLFW_KEY_S: break;   // held: move back
+            case GLFW_KEY_T:          // solid <-> wireframe
+                wireframe = !wireframe;
+                break;
+            case GLFW_KEY_U: break;   // free
+            case GLFW_KEY_V:          // flashlight
+                lighting.flashlight.enabled = !lighting.flashlight.enabled;
+                break;
+            case GLFW_KEY_W: break;   // held: move forward
+            case GLFW_KEY_X: break;   // free
+            case GLFW_KEY_Y: {
+                dayCyclePaused = !dayCyclePaused;
+                break;
+            }
+            case GLFW_KEY_Z: break;   // planned, held: rotate selected object (counter-clockwise)
+
+            // ------------------------------------------------ digits
+            case GLFW_KEY_0: break;   // free
+            case GLFW_KEY_1: break;   // free
+            case GLFW_KEY_2: break;   // free
+            case GLFW_KEY_3: break;   // free
+            case GLFW_KEY_4: break;   // free
+            case GLFW_KEY_5: break;   // free
+            case GLFW_KEY_6: break;   // free
+            case GLFW_KEY_7: break;   // free
+            case GLFW_KEY_8: break;   // free
+            case GLFW_KEY_9: break;   // free
+
+            // ------------------------------------------------ symbols (US key positions)
+            case GLFW_KEY_EQUAL:         break;   // planned, held: scale selected object up   (= key, right of 0)
+            case GLFW_KEY_MINUS:         break;   // planned, held: scale selected object down (- key, right of 0)
+            case GLFW_KEY_LEFT_BRACKET:  break;   // free ([ key, right of P)
+            case GLFW_KEY_RIGHT_BRACKET: break;   // free (])
+            case GLFW_KEY_SEMICOLON:     break;   // free (;)
+            case GLFW_KEY_APOSTROPHE:    break;   // free (')
+            case GLFW_KEY_COMMA:         break;   // free (,)
+            case GLFW_KEY_PERIOD:        break;   // free (.)
+            case GLFW_KEY_SLASH:         break;   // free (/)
+            case GLFW_KEY_BACKSLASH:     break;   // free (\)
+            case GLFW_KEY_GRAVE_ACCENT:  break;   // free (` key, left of 1)
+
+            // ------------------------------------------------ arrows
+            case GLFW_KEY_UP:    break;   // planned, held: move selected object -Z (Shift: up)
+            case GLFW_KEY_DOWN:  break;   // planned, held: move selected object +Z (Shift: down)
+            case GLFW_KEY_LEFT:  break;   // planned, held: move selected object -X
+            case GLFW_KEY_RIGHT: break;   // planned, held: move selected object +X
+
+            // ------------------------------------------------ special keys
+            case GLFW_KEY_ESCAPE:         // quit
+                glfwSetWindowShouldClose(window, GL_TRUE);
+                break;
+            case GLFW_KEY_TAB: {          // capture / release the mouse cursor
+                const bool captured = glfwGetInputMode(window, GLFW_CURSOR) == GLFW_CURSOR_DISABLED;
+                glfwSetInputMode(window, GLFW_CURSOR, captured ? GLFW_CURSOR_NORMAL : GLFW_CURSOR_DISABLED);
+                firstMouse = true;   // avoid a jump when the cursor is captured again
+                break;
+            }
+            case GLFW_KEY_SPACE:         break;   // planned, held: jump (walk mode)
+            case GLFW_KEY_ENTER:         break;   // free
+            case GLFW_KEY_BACKSPACE:     break;   // free
+            case GLFW_KEY_LEFT_SHIFT:    break;   // held: move faster; with arrows: move selected object up / down
+            case GLFW_KEY_RIGHT_SHIFT:   break;   // free
+            case GLFW_KEY_LEFT_CONTROL:  break;   // free
+            case GLFW_KEY_RIGHT_CONTROL: break;   // free
+            case GLFW_KEY_LEFT_ALT:      break;   // free (Option on a Mac)
+            case GLFW_KEY_RIGHT_ALT:     break;   // free
+            case GLFW_KEY_CAPS_LOCK:     break;   // free (macOS may not report it reliably)
+
+            // ------------------------------------------------ function keys (on a MacBook: hold fn)
+            case GLFW_KEY_F1:  break;   // free
+            case GLFW_KEY_F2:  break;   // free
+            case GLFW_KEY_F3:  break;   // free
+            case GLFW_KEY_F4:  break;   // free
+            case GLFW_KEY_F5:  break;   // free
+            case GLFW_KEY_F6:  break;   // free
+            case GLFW_KEY_F7:  break;   // free
+            case GLFW_KEY_F8:  break;   // free
+            case GLFW_KEY_F9:  break;   // free
+            case GLFW_KEY_F10: break;   // free
+            case GLFW_KEY_F11: break;   // free
+            case GLFW_KEY_F12: break;   // free
 
             default:
                 break;
@@ -267,19 +399,33 @@ void processMovement(float dt) {
     const float speed = pressedKeys[GLFW_KEY_LEFT_SHIFT] ? CAMERA_SUPER_SPEED : CAMERA_NORMAL_SPEED;
     const float step = speed * dt;
 
-    if (pressedKeys[GLFW_KEY_W]) camera.move(gps::MOVE_FORWARD,  step);
-    if (pressedKeys[GLFW_KEY_S]) camera.move(gps::MOVE_BACKWARD, step);
-    if (pressedKeys[GLFW_KEY_A]) camera.move(gps::MOVE_LEFT,     step);
-    if (pressedKeys[GLFW_KEY_D]) camera.move(gps::MOVE_RIGHT,    step);
+    // if (pressedKeys[GLFW_KEY_W]) camera.move(gps::MOVE_FORWARD,  step);
+    // if (pressedKeys[GLFW_KEY_S]) camera.move(gps::MOVE_BACKWARD, step);
+    // if (pressedKeys[GLFW_KEY_A]) camera.move(gps::MOVE_LEFT,     step);
+    // if (pressedKeys[GLFW_KEY_D]) camera.move(gps::MOVE_RIGHT,    step);
+
+
+
 }
 
 
 void updateWorld(float dt) {
-    sunAngle += 20.0f * dt;                                   // degrees per second
-    if (sunAngle >= 360.0f) sunAngle -= 360.0f;
+
+    elapsed_time += dt;
+
+    if (!dayCyclePaused) {
+        sunAngle += DAY_SPEED * dt;
+        if (sunAngle >= 360.0f) sunAngle -= 360.0f;
+    }
 
     const float a = glm::radians(sunAngle);
-    lighting.sun.direction = glm::vec3(std::cos(a), std::sin(a), 0.4f);
+    const glm::vec3 sunDirection(std::cos(a), std::sin(a), 0.4f);
+    const float sunHeight = std::sin(a);
+
+    nightFactor = glm::clamp(0.5f - sunHeight * 2.5f, 0.0f, 1.0f);
+
+    lighting.sun.direction = sunHeight >= 0.0f ? sunDirection : -sunDirection;
+    lighting.sun.color = glm::mix(SUN_COLOR, MOON_COLOR, nightFactor);
 }
 
 void initOpenGLWindow() {
@@ -405,11 +551,11 @@ void renderScene() {
     glBindTexture(GL_TEXTURE_2D, shadowMap.getDepthTexture());
 
     glActiveTexture(GL_TEXTURE4);                                    // new
-    glBindTexture(GL_TEXTURE_CUBE_MAP, mySkyBox.GetTextureId());     // new
+    glBindTexture(GL_TEXTURE_CUBE_MAP, nightSkyBox.GetTextureId());     // new
 
     // sceneTransform = glm::rotate(glm::mat4(1.0f), glm::radians(sceneRotation), glm::vec3(0.0f, 1.0f, 0.0f));
     scene.draw(myBasicShader, sceneUniforms, view);
-    mySkyBox.Draw(skyboxShader, view, projection);
+    nightSkyBox.Draw(skyboxShader, view, projection);
 
     if (showDebug) {
         debugDraw.drawPath(cameraPathSamples, glm::vec3(0.2f, 0.6f, 1.0f), view, projection, 6.0f);
