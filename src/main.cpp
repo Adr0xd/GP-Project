@@ -51,6 +51,7 @@ constexpr float CAMERA_PATH_SPEED   = 15.0f;    // world units per second (P)
 constexpr float FIELD_OF_VIEW = 55.0f;          // degrees, vertical
 constexpr float NEAR_PLANE    = 0.1f;
 constexpr float FAR_PLANE     = 1000.0f;
+constexpr float CAMERA_RADIUS = 0.5f;           // collision
 
 float sunAngle = 45.0f;
 
@@ -62,7 +63,7 @@ constexpr float OBJECT_MOVE_SPEED = 4.0f;
 constexpr float OBJECT_ROTATE_SPEED = 90.0f;
 constexpr float OBJECT_SCALE_SPEED = 0.8f;
 
-constexpr float EYE_HEIGHT = 1.7f;
+constexpr float EYE_HEIGHT = 3.0f;
 constexpr float GRAVITY = 20.0f;
 constexpr float JUMP_SPEED = 7.0f;
 
@@ -227,6 +228,19 @@ glm::vec3 fogColorNow() {
 float fogDensityNow() {
     if (!fogEnabled) return 0.0f;
     return glm::mix(0.008f, 0.02f, nightFactor);
+}
+
+// collision:
+bool collides(glm::vec3 point) {
+    for (const gps::SceneObject& object : scene.getObjects()) {
+        if (object.collisionRadius <= 0.0f) continue;                 // no circle: can't collide
+        const glm::vec3 centre = glm::vec3(object.transform[3]);      // column 3 of the model matrix = position
+        const float distance = glm::length(glm::vec2(point.x - centre.x, point.z - centre.z));
+        if (distance < object.collisionRadius + CAMERA_RADIUS) {
+            return true;
+        }
+    }
+    return false;
 }
 
 void keyboardCallback(GLFWwindow* window, int key, int /*scancode*/, int action, int /*mode*/) {
@@ -399,10 +413,52 @@ void processMovement(float dt) {
     const float speed = pressedKeys[GLFW_KEY_LEFT_SHIFT] ? CAMERA_SUPER_SPEED : CAMERA_NORMAL_SPEED;
     const float step = speed * dt;
 
-    // if (pressedKeys[GLFW_KEY_W]) camera.move(gps::MOVE_FORWARD,  step);
-    // if (pressedKeys[GLFW_KEY_S]) camera.move(gps::MOVE_BACKWARD, step);
-    // if (pressedKeys[GLFW_KEY_A]) camera.move(gps::MOVE_LEFT,     step);
-    // if (pressedKeys[GLFW_KEY_D]) camera.move(gps::MOVE_RIGHT,    step);
+    const glm::vec3 before = camera.getPosition(); // position before the frame
+
+
+    if (walkMode) {
+        glm::vec3 forward = camera.getFrontDirection();
+        forward.y = 0.0f;
+        forward = glm::normalize(forward);
+        const glm::vec3 right = glm::normalize(glm::cross(forward, glm::vec3(0.0f, 1.0f, 0.0f)));
+
+        glm::vec3 position = camera.getPosition();
+
+        if (pressedKeys[GLFW_KEY_W]) position += forward * step;
+        if (pressedKeys[GLFW_KEY_S]) position -= forward * step;
+        if (pressedKeys[GLFW_KEY_A]) position -= right * step;
+        if (pressedKeys[GLFW_KEY_D]) position += right * step;
+
+        const bool onGround = position.y <= EYE_HEIGHT + 0.001f;
+        if (onGround && pressedKeys[GLFW_KEY_SPACE]) verticalVelocity = JUMP_SPEED;
+
+        verticalVelocity -= GRAVITY * dt;
+        position.y += verticalVelocity * dt;
+
+        if (position.y < EYE_HEIGHT) {
+            position.y = EYE_HEIGHT;
+            verticalVelocity = 0.0f;
+        }
+
+        camera.setPosition(position);
+    } else {
+        if (pressedKeys[GLFW_KEY_W]) camera.move(gps::MOVE_FORWARD,  step);
+        if (pressedKeys[GLFW_KEY_S]) camera.move(gps::MOVE_BACKWARD, step);
+        if (pressedKeys[GLFW_KEY_A]) camera.move(gps::MOVE_LEFT,     step);
+        if (pressedKeys[GLFW_KEY_D]) camera.move(gps::MOVE_RIGHT,    step);
+    }
+
+    glm::vec3 after = camera.getPosition(); // position after the frame
+
+    if (collides(after)) {
+        const glm::vec3 onlyX(after.x, after.y, before.z);
+        const glm::vec3 onlyZ(before.x, after.y, after.z);
+        if      (!collides(onlyX)) after = onlyX;
+        else if (!collides(onlyZ)) after = onlyZ;
+        else                       after = glm::vec3(before.x, after.y, before.z);
+        camera.setPosition(after);
+    }
+
 
 
 
@@ -478,6 +534,14 @@ void initModels() {
     scene.loadModel("teapot", "assets/models/teapot/teapot20segUT.obj");
     size_t teapot = scene.place("teapot", "", glm::vec3(4.0f, 0.5f, 6.0f), 180.0f, 1.5f);
     scene.getObjects()[teapot].reflectivity = 0.85f;
+
+    for (gps::SceneObject& object : scene.getObjects()) {
+        if      (object.modelName == "stall")   object.collisionRadius = 4.0f;
+        else if (object.modelName == "house")   object.collisionRadius = 5.0f;
+        else if (object.modelName == "cottage") object.collisionRadius = 6.5f;
+        else if (object.modelName == "tree")    object.collisionRadius = 1.5f;
+        else if (object.modelName == "teapot")  object.collisionRadius = 1.5f;
+    }
 }
 
 void initShaders() {

@@ -23,6 +23,8 @@ namespace gps {
 
 		void Draw(gps::Shader shaderProgram);
 
+    	const std::vector<gps::Mesh>& getMeshes() const { return meshes; }
+
     private:
 		// Component meshes - group of objects
         std::vector<gps::Mesh> meshes;

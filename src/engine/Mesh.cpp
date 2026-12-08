@@ -15,6 +15,8 @@ namespace gps {
 	    return this->buffers;
 	}
 
+	
+
 	/* Mesh drawing function - also applies associated textures */
 	void Mesh::Draw(gps::Shader shader)	{
 
