@@ -29,4 +29,5 @@ void main()
     fPosLightSpace = lightSpaceTrMatrix * model * vec4(vPosition, 1.0);
 
     gl_Position = projection * posEye;
+    gl_PointSize = 2.0;
 }

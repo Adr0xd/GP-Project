@@ -9,7 +9,7 @@ in vec3 fNormalEye;
 in vec2 fTexCoords;
 
 in vec4 fPosLightSpace;
-uniform sampler2D shadowMap;
+uniform sampler2DShadow shadowMap;
 
 out vec4 fColor;
 
@@ -31,13 +31,19 @@ const float shininess        = 64.0;
 const float innerCut = 0.9763;   // cos(12.5 deg): full brightness inside
 const float outerCut = 0.9537;   // cos(17.5 deg): dark outside, smooth fade between
 
-// flashlight attenuation: 1 / (1 + kl*d + kq*d^2), Lab 8 table, ~100 units
+// flashlight attenuation: 1 / (1 + kl*d + kq*d^2)
 const float attLinear    = 0.045;
 const float attQuadratic = 0.0075;
 
 uniform samplerCube skybox;
 uniform float reflectivity;
-uniform mat4 view;     // same uniform as in basic.vert: one value, shared by both stages
+uniform mat4 view;
+uniform bool flatShading;
+uniform samplerCube skyboxNight;
+uniform float nightFactor;
+
+uniform float fogDensity;
+uniform vec3 fogColor;
 
 // diffuse + specular contribution of one light
 // L = direction from the fragment toward the light (normalized)
@@ -51,19 +57,29 @@ vec3 blinnPhong(vec3 L, vec3 N, vec3 V, vec3 color, vec3 texColor)
 
 float computeShadow(vec3 N, vec3 L)
 {
-    vec3 coords = fPosLightSpace.xyz / fPosLightSpace.w;   // perspective divide
-    coords = coords * 0.5 + 0.5;                           // [-1,1] → [0,1]
-    if (coords.z > 1.0) return 0.0;                        // beyond the light's far plane: lit
+    vec3 coords = fPosLightSpace.xyz / fPosLightSpace.w;
+    coords = coords * 0.5 + 0.5;
+    if (coords.z > 1.0) return 0.0;
 
-    float closestDepth = texture(shadowMap, coords.xy).r;
     float bias = max(0.005 * (1.0 - dot(N, L)), 0.0005);
-    return (coords.z - bias > closestDepth) ? 1.0 : 0.0;
+
+    vec2 texel = 1.0 / vec2(textureSize(shadowMap, 0));
+    float lit = 0.0;
+    for (int x = -1; x <= 1; x++) {
+        for (int y = -1; y <= 1; y++) {
+            lit += texture(shadowMap, vec3(coords.xy + vec2(x, y) * texel, coords.z - bias));
+        }
+    }
+    return 1.0 - lit / 9.0;
 }
 
 void main()
 {
     vec3 N = normalize(fNormalEye);    // re-normalize: interpolation shortens it
-    vec3 V = normalize(-fPosEye);      // toward the camera (origin in eye space)
+    if(flatShading){
+        N = normalize(cross(dFdx(fPosEye), dFdy(fPosEye)));
+    }
+     vec3 V = normalize(-fPosEye);      // toward the camera (origin in eye space)
     vec3 texColor = texture(diffuseTexture, fTexCoords).rgb;
 
     // 1. directional light - the only ambient term
@@ -86,8 +102,12 @@ void main()
     vec3 I = normalize(fPosEye);                    // camera → fragment (incident ray)
     vec3 R = reflect(I, N);                         // bounced ray, eye space
     vec3 Rworld = transpose(mat3(view)) * R;        // eye → world: undo the camera's rotation
-    vec3 envColor = texture(skybox, Rworld).rgb;
+    vec3 envColor = mix(texture(skybox, Rworld).rgb, texture(skyboxNight, Rworld).rgb, nightFactor);
     color = mix(color, envColor, reflectivity);
+
+    float dist = length(fPosEye);
+    float fogFactor = exp(-pow(fogDensity * dist, 2.0));   // 1 = clear, 0 = only fog
+    color = mix(fogColor, color, clamp(fogFactor, 0.0, 1.0));
 
     fColor = vec4(min(color, 1.0), 1.0);
 }

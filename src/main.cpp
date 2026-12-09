@@ -55,7 +55,7 @@ constexpr float CAMERA_RADIUS = 0.5f;           // collision
 
 float sunAngle = 45.0f;
 
-constexpr float DAY_SPEED = 2.0f;
+constexpr float DAY_SPEED = 5.0f;
 const glm::vec3 SUN_COLOR(1.0, 0.95f, 0.85f);
 const glm::vec3 MOON_COLOR(0.2f, 0.22f, 0.3f);
 
@@ -64,8 +64,8 @@ constexpr float OBJECT_ROTATE_SPEED = 90.0f;
 constexpr float OBJECT_SCALE_SPEED = 0.8f;
 
 constexpr float EYE_HEIGHT = 2.0f;
-constexpr float GRAVITY = 17.5f;
-constexpr float JUMP_SPEED = 7.5f;
+constexpr float GRAVITY = 20.0f;
+constexpr float JUMP_SPEED = 7.0f;
 
 
 // ---------------------------------------------------------------- window & timing
@@ -112,7 +112,8 @@ gps::ShadowMap shadowMap;
 
 gps::DebugDraw debugDraw;
 bool showDebug = false;              // K
-bool wireframe = false;              // F
+enum class PolygonView {Solid, Wireframe, Points};
+PolygonView polygonView = PolygonView::Solid;
 std::vector<glm::vec3> cameraPathSamples;
 
 // ---------------------------------------------------------------- input state
@@ -136,7 +137,7 @@ float nightFactor = 0.0f; // 0 = day 1 = night between is in between
 GLint nightSkyboxLoc, nightFactorLoc;
 GLint skyNightSkyboxLoc, skyNightFactorLoc;
 
-bool fogEnabled = true;
+bool fogEnabled = false;
 GLint fogDensityLoc, fogColorLoc;
 GLint skyFogDensityLoc, skyFogColorLoc;
 
@@ -164,7 +165,14 @@ void initSkybox() {
 
 float elapsed_time = 0.0f;
 
+bool flatShading = false;
+GLint flatShadingLoc;
 // ---------------------------------------------
+
+size_t windmillBody = 0;
+size_t windmillBlades = 0;
+float bladeAngle = 0.0f;
+const glm::vec3 HUB_OFFSET(0.0f, 8.6f, 2.1f);
 
 
 GLenum glCheckError_(const char *file, int line)
@@ -283,7 +291,9 @@ void keyboardCallback(GLFWwindow* window, int key, int /*scancode*/, int action,
             case GLFW_KEY_G:          // day / night switch
                 sunAngle = std::fmod(sunAngle + 180.0f, 360.0f);
                 break;
-            case GLFW_KEY_H: break;   // free
+            case GLFW_KEY_H:       // smooth <-> flat shading
+                flatShading = !flatShading;
+                break;
             case GLFW_KEY_I: break;   // free
             case GLFW_KEY_J: break;   // free
             case GLFW_KEY_K:          // debug drawing (camera path, control points)
@@ -302,8 +312,10 @@ void keyboardCallback(GLFWwindow* window, int key, int /*scancode*/, int action,
                 break;
             case GLFW_KEY_R: break;   // free
             case GLFW_KEY_S: break;   // held: move back
-            case GLFW_KEY_T:          // solid <-> wireframe
-                wireframe = !wireframe;
+            case GLFW_KEY_T:       // solid -> wireframe -> points -> solid
+                polygonView = polygonView == PolygonView::Solid     ? PolygonView::Wireframe
+                            : polygonView == PolygonView::Wireframe ? PolygonView::Points
+                                                                    : PolygonView::Solid;
                 break;
             case GLFW_KEY_U: break;   // free
             case GLFW_KEY_V:          // flashlight
@@ -503,6 +515,13 @@ void updateWorld(float dt) {
 
     lighting.sun.direction = sunHeight >= 0.0f ? sunDirection : -sunDirection;
     lighting.sun.color = glm::mix(SUN_COLOR, MOON_COLOR, nightFactor);
+
+    bladeAngle += 120.0f * dt;
+    std::vector<gps::SceneObject> & objects = scene.getObjects();
+
+    objects[windmillBlades].transform = objects[windmillBody].transform
+                                  * glm::translate(glm::mat4(1.0f), HUB_OFFSET)
+                                  * glm::rotate(glm::mat4(1.0f), glm::radians(bladeAngle), glm::vec3(0.0f, 0.0f, 1.0f));
 }
 
 void initOpenGLWindow() {
@@ -556,9 +575,15 @@ void initModels() {
     size_t teapot = scene.place("teapot", "", glm::vec3(4.0f, 0.5f, 6.0f), 180.0f, 1.5f);
     scene.getObjects()[teapot].reflectivity = 0.85f;
 
+    scene.loadModel("windmillBody", "assets/models/windmill/windmill_body.obj");
+    scene.loadModel("windmillBlades", "assets/models/windmill/windmill_blades.obj");
+    windmillBody   = scene.place("windmillBody",   "", glm::vec3(-10.0f, 0.0f, -22.0f), 20.0f);
+    windmillBlades = scene.place("windmillBlades", "", glm::vec3(0.0f));   // transform set every frame
+
+
     // collision boxes: everything except the ground is solid
     for (gps::SceneObject& object : scene.getObjects()) {
-        if (object.modelName == "ground") continue;
+        if (object.modelName == "ground" || object.modelName == "windmillBlades") continue;
         object.solid = true;
         computeBounds(object);
     }
@@ -567,7 +592,7 @@ void initModels() {
 void initShaders() {
 	myBasicShader.loadShader("shaders/basic.vert", "shaders/basic.frag");
     debugDraw.init("shaders/debug.vert", "shaders/debug.frag");
-    shadowMap.init(16384, 16384, "shaders/depth.vert", "shaders/depth.frag");
+    shadowMap.init(4096, 4096, "shaders/depth.vert", "shaders/depth.frag");
     skyboxShader.loadShader("shaders/skyboxShader.vert", "shaders/skyboxShader.frag");
 }
 
@@ -588,6 +613,22 @@ void initUniforms() {
     sceneUniforms.normalMatrix   = glGetUniformLocation(myBasicShader.shaderProgram, "normalMatrix");
     sceneUniforms.diffuseTexture = glGetUniformLocation(myBasicShader.shaderProgram, "diffuseTexture");
     sceneUniforms.reflectivity = glGetUniformLocation(myBasicShader.shaderProgram, "reflectivity");
+    flatShadingLoc =  glGetUniformLocation(myBasicShader.shaderProgram, "flatShading");
+
+
+    nightSkyboxLoc = glGetUniformLocation(myBasicShader.shaderProgram, "skyboxNight");
+    glUniform1i(nightSkyboxLoc, 5);
+    nightFactorLoc = glGetUniformLocation(myBasicShader.shaderProgram, "nightFactor");
+    fogDensityLoc  = glGetUniformLocation(myBasicShader.shaderProgram, "fogDensity");
+    fogColorLoc    = glGetUniformLocation(myBasicShader.shaderProgram, "fogColor");
+
+    skyboxShader.useShaderProgram();
+    skyNightSkyboxLoc = glGetUniformLocation(skyboxShader.shaderProgram, "skyboxNight");
+    glUniform1i(skyNightSkyboxLoc, 5);
+    skyNightFactorLoc = glGetUniformLocation(skyboxShader.shaderProgram, "nightFactor");
+    skyFogDensityLoc  = glGetUniformLocation(skyboxShader.shaderProgram, "fogDensity");
+    skyFogColorLoc    = glGetUniformLocation(skyboxShader.shaderProgram, "fogColor");
+    myBasicShader.useShaderProgram();
 
     updateProjection();
 
@@ -623,7 +664,9 @@ void renderScene() {
     const auto [width, height] = myWindow.getWindowDimensions();
     glViewport(0, 0, width, height);
 
-    glPolygonMode(GL_FRONT_AND_BACK, wireframe ? GL_LINE : GL_FILL);
+    const GLenum polygonMode = polygonView == PolygonView::Wireframe ? GL_LINE : polygonView == PolygonView::Points ? GL_POINT : GL_FILL;
+
+    glPolygonMode(GL_FRONT_AND_BACK, polygonMode);
 	glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 
     myBasicShader.useShaderProgram();
@@ -634,12 +677,26 @@ void renderScene() {
     glActiveTexture(GL_TEXTURE3);
     glBindTexture(GL_TEXTURE_2D, shadowMap.getDepthTexture());
 
-    glActiveTexture(GL_TEXTURE4);                                    // new
-    glBindTexture(GL_TEXTURE_CUBE_MAP, nightSkyBox.GetTextureId());     // new
+    glActiveTexture(GL_TEXTURE4);
+    glBindTexture(GL_TEXTURE_CUBE_MAP, daySkyBox.GetTextureId());
+    glActiveTexture(GL_TEXTURE5);
+    glBindTexture(GL_TEXTURE_CUBE_MAP, nightSkyBox.GetTextureId());
 
-    // sceneTransform = glm::rotate(glm::mat4(1.0f), glm::radians(sceneRotation), glm::vec3(0.0f, 1.0f, 0.0f));
+    glUniform1i(flatShadingLoc, flatShading ? 1 : 0);
+
+    const glm::vec3 fogColor = fogColorNow();
+    glUniform1f(nightFactorLoc, nightFactor);
+    glUniform1f(fogDensityLoc, fogDensityNow());
+    glUniform3fv(fogColorLoc, 1, glm::value_ptr(fogColor));
+
     scene.draw(myBasicShader, sceneUniforms, view);
-    nightSkyBox.Draw(skyboxShader, view, projection);
+
+    glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
+    skyboxShader.useShaderProgram();
+    glUniform1f(skyNightFactorLoc, nightFactor);
+    glUniform1f(skyFogDensityLoc, fogDensityNow());
+    glUniform3fv(skyFogColorLoc, 1, glm::value_ptr(fogColor));
+    daySkyBox.Draw(skyboxShader, view, projection);
 
     if (showDebug) {
         debugDraw.drawPath(cameraPathSamples, glm::vec3(0.2f, 0.6f, 1.0f), view, projection, 6.0f);
