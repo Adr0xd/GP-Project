@@ -16,10 +16,12 @@ namespace gps {
         void init(int width, int height, const std::string& vertexShaderPath, const std::string& fragmentShaderPath);
         void destroy();
 
-        glm::mat4 computeLightSpaceMatrix(glm::vec3 lightDirection) const;
+        static glm::mat4 computeLightSpaceMatrix(glm::vec3 lightDirection, glm::vec3 centre, float halfSize) ;
 
         void beginDepthPass(const glm::mat4& lightSpaceMatrix);
         void endDepthPass();
+
+        void setWind(float time, float windStrength);
 
         Shader& getShader();
         SceneUniforms getUniforms() const;
@@ -35,6 +37,11 @@ namespace gps {
         Shader depthShader;
         GLint lightSpaceLoc = -1;
         GLint modelLoc = -1;
+
+        GLint timeLoc = -1;
+        GLint windStrengthLoc = -1;
+        GLint swayLoc = -1;
+
     };
 }
 

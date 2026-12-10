@@ -20,6 +20,8 @@ namespace gps {
         GLuint texture;          // 0 = use the textures from the model's .mtl file
         glm::mat4 transform;     // model matrix: position, rotation, scale
         float reflectivity = 0.0f;
+        float sway = 0.0f;
+        float emissive = 0.0f;          // > 0: the texture's alpha glows at night (lit windows)
         bool solid = false;             // true = the camera cannot pass through it
         glm::vec3 boundsMin = glm::vec3(0.0f);   // box around the model, in the model's own space
         glm::vec3 boundsMax = glm::vec3(0.0f);
@@ -31,6 +33,8 @@ namespace gps {
         GLint normalMatrix = -1;
         GLint diffuseTexture = -1;
         GLint reflectivity = -1;
+        GLint sway = -1;
+        GLint emissive = -1;
     };
 
     // Owns all models, textures and placed objects, and draws them.
@@ -68,7 +72,8 @@ namespace gps {
         void draw(Shader& shader,
                   const SceneUniforms& uniforms,
                   const glm::mat4& view,
-                  const glm::mat4& sceneTransform = glm::mat4(1.0f)) const;
+                  const glm::mat4& sceneTransform = glm::mat4(1.0f),
+                  bool asPoints = false) const;
 
         // free all GPU resources; call before the OpenGL context is destroyed
         void clear();

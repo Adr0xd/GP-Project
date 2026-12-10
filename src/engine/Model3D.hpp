@@ -21,7 +21,7 @@ namespace gps {
 
 		void LoadModel(std::string fileName, std::string basePath);
 
-		void Draw(gps::Shader shaderProgram);
+    	void Draw(gps::Shader shaderProgram, bool asPoints = false);
 
     	const std::vector<gps::Mesh>& getMeshes() const { return meshes; }
 

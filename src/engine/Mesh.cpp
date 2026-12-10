@@ -18,7 +18,7 @@ namespace gps {
 	
 
 	/* Mesh drawing function - also applies associated textures */
-	void Mesh::Draw(gps::Shader shader)	{
+	void Mesh::Draw(gps::Shader shader, bool asPoints)	{
 
 		shader.useShaderProgram();
 
@@ -31,7 +31,11 @@ namespace gps {
 		}
 
 		glBindVertexArray(this->buffers.VAO);
-		glDrawElements(GL_TRIANGLES, (GLsizei)this->indices.size(), GL_UNSIGNED_INT, 0);
+		if (asPoints) {
+			glDrawArrays(GL_POINTS, 0, static_cast<GLsizei>(this->vertices.size()));   // every vertex once, as a real point
+		} else {
+			glDrawElements(GL_TRIANGLES, static_cast<GLsizei>(this->indices.size()), GL_UNSIGNED_INT, 0);
+		}
 		glBindVertexArray(0);
 
         for(GLuint i = 0; i < this->textures.size(); i++) {

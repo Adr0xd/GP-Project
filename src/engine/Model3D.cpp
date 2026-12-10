@@ -14,10 +14,10 @@ namespace gps {
 	}
 
 	// Draw each mesh from the model
-	void Model3D::Draw(gps::Shader shaderProgram) {
+	void Model3D::Draw(gps::Shader shaderProgram, bool asPoints) {
 
 		for (int i = 0; i < meshes.size(); i++)
-			meshes[i].Draw(shaderProgram);
+			meshes[i].Draw(shaderProgram, asPoints);
 	}
 
 	// Does the parsing of the .obj file and fills in the data structure
@@ -217,7 +217,7 @@ namespace gps {
 		glTexImage2D(
 			GL_TEXTURE_2D,
 			0,
-			GL_SRGB, //GL_SRGB,//GL_RGBA,
+			GL_SRGB8_ALPHA8,   // keep alpha: facades store their lit windows there
 			x,
 			y,
 			0,

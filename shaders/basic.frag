@@ -37,10 +37,22 @@ const float attQuadratic = 0.0075;
 
 uniform samplerCube skybox;
 uniform float reflectivity;
+uniform float emissive;     // > 0: the texture's alpha is a light (lit windows) that shows at night
 uniform mat4 view;
 uniform bool flatShading;
 uniform samplerCube skyboxNight;
 uniform float nightFactor;
+
+// street lamps: point lights, on only at night
+const int MAX_LAMPS = 32;
+uniform int  lampCount;
+uniform vec3 lampPosEye[MAX_LAMPS];   // eye space
+uniform vec3 lampColor;               // already scaled by nightFactor on the CPU: black by day
+
+// lamp attenuation 1 / (1 + kl*d + kq*d^2): a pool of light about 20 m wide
+const float lampLinear    = 0.22;
+const float lampQuadratic = 0.20;
+const float lampRange     = 20.0;     // farther than this a lamp adds almost nothing: skip it
 
 uniform float fogDensity;
 uniform vec3 fogColor;
@@ -61,7 +73,7 @@ float computeShadow(vec3 N, vec3 L)
     coords = coords * 0.5 + 0.5;
     if (coords.z > 1.0) return 0.0;
 
-    float bias = max(0.005 * (1.0 - dot(N, L)), 0.0005);
+    float bias = max(0.0015 * (1.0 - dot(N, L)), 0.00015);
 
     vec2 texel = 1.0 / vec2(textureSize(shadowMap, 0));
     float lit = 0.0;
@@ -80,7 +92,8 @@ void main()
         N = normalize(cross(dFdx(fPosEye), dFdy(fPosEye)));
     }
      vec3 V = normalize(-fPosEye);      // toward the camera (origin in eye space)
-    vec3 texColor = texture(diffuseTexture, fTexCoords).rgb;
+    vec4 texel = texture(diffuseTexture, fTexCoords);
+    vec3 texColor = texel.rgb;
 
     // 1. directional light - the only ambient term
     vec3 color = ambientStrength * lightColor * texColor;
@@ -99,11 +112,25 @@ void main()
         color += cone * att * blinnPhong(L, N, V, flashColor, texColor);
     }
 
+    // 3. street lamps
+    if (lampColor != vec3(0.0)) {
+        for (int i = 0; i < lampCount; i++) {
+            vec3 toLamp = lampPosEye[i] - fPosEye;
+            float d = length(toLamp);
+            if (d > lampRange) continue;
+            float att = 1.0 / (1.0 + lampLinear * d + lampQuadratic * d * d);
+            color += att * blinnPhong(toLamp / d, N, V, lampColor, texColor);
+        }
+    }
+
     vec3 I = normalize(fPosEye);                    // camera → fragment (incident ray)
     vec3 R = reflect(I, N);                         // bounced ray, eye space
     vec3 Rworld = transpose(mat3(view)) * R;        // eye → world: undo the camera's rotation
     vec3 envColor = mix(texture(skybox, Rworld).rgb, texture(skyboxNight, Rworld).rgb, nightFactor);
     color = mix(color, envColor, reflectivity);
+
+    // lit windows: warm light from inside, only at night
+    color += emissive * nightFactor * texel.a * vec3(1.0, 0.78, 0.45);
 
     float dist = length(fPosEye);
     float fogFactor = exp(-pow(fogDensity * dist, 2.0));   // 1 = clear, 0 = only fog

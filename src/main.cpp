@@ -12,7 +12,6 @@
 #include <glm/glm.hpp>                    // core glm functionality
 #include <glm/gtc/matrix_transform.hpp>   // translate, rotate, scale, perspective
 #include <glm/gtc/type_ptr.hpp>           // value_ptr: glm types -> float* for OpenGL
-#include <glm/gtc/constants.hpp>
 
 #include "engine/Window.h"
 #include "engine/Shader.hpp"
@@ -43,10 +42,10 @@ constexpr int   WINDOW_WIDTH        = 1200;
 constexpr int   WINDOW_HEIGHT       = 900;
 constexpr double MAX_FPS            = 120.0;    // 0 = unlimited
 
-constexpr float CAMERA_NORMAL_SPEED = 5.0f;     // world units per second
-constexpr float CAMERA_SUPER_SPEED  = 10.0f;    // with Left Shift
+constexpr float CAMERA_NORMAL_SPEED = 7.5f;     // world units per second
+constexpr float CAMERA_SUPER_SPEED  = 15.0f;    // with Left Shift
 constexpr float MOUSE_SENSITIVITY   = 0.05f;    // degrees per pixel
-constexpr float CAMERA_PATH_SPEED   = 15.0f;    // world units per second (P)
+constexpr float CAMERA_PATH_SPEED   = 30.0f;    // world units per second (P)
 
 constexpr float FIELD_OF_VIEW = 55.0f;          // degrees, vertical
 constexpr float NEAR_PLANE    = 0.1f;
@@ -55,13 +54,9 @@ constexpr float CAMERA_RADIUS = 0.5f;           // collision
 
 float sunAngle = 45.0f;
 
-constexpr float DAY_SPEED = 5.0f;
-const glm::vec3 SUN_COLOR(1.0, 0.95f, 0.85f);
-const glm::vec3 MOON_COLOR(0.2f, 0.22f, 0.3f);
-
-constexpr float OBJECT_MOVE_SPEED = 4.0f;
-constexpr float OBJECT_ROTATE_SPEED = 90.0f;
-constexpr float OBJECT_SCALE_SPEED = 0.8f;
+constexpr float DAY_SPEED = 4.0f;
+constexpr glm::vec3 SUN_COLOR(1.0, 0.95f, 0.85f);
+constexpr glm::vec3 MOON_COLOR(0.2f, 0.22f, 0.3f);
 
 constexpr float EYE_HEIGHT = 2.0f;
 constexpr float GRAVITY = 20.0f;
@@ -95,12 +90,89 @@ gps::SceneUniforms sceneUniforms;   // model, normalMatrix, diffuseTexture
 // ---------------------------------------------------------------- camera
 
 gps::Camera camera(
-    glm::vec3(0.0f, 4.0f, 15.0f),    // position
-    glm::vec3(0.0f, 5.0f, -10.0f),   // target
+    glm::vec3(0.0f, 4.0f, 40.0f),    // position: on the street, at the south entrance of the park
+    glm::vec3(0.0f, 4.0f, 0.0f),     // target: up the Mall
     glm::vec3(0.0f, 1.0f, 0.0f));    // up
 
 gps::CameraAnimator cameraAnimator;
 int currentViewpoint = 0;            // C key: cycles through the path's control points
+
+// The camera tour (P): your 5 curves, each cut in half (same shape), then adjusted so the
+// whole chain is C2 continuous. At every join the next curve B continues the previous A with
+//   C0, same point:      B.P0 = A.P3
+//   C1, same velocity:   B.P1 = 2*A.P3 - A.P2
+//   C2, same curvature:  B.P2 = A.P1 - 4*A.P2 + 4*A.P3
+// (exact up to the rounding of the printed numbers: a few millimetres)
+gps::BezierCurve path1a(
+    glm::vec3(50.000f, 42.000f, 120.000f),
+    glm::vec3(34.089f, 32.767f, 132.928f),
+    glm::vec3(9.552f, 27.589f, 133.526f),
+    glm::vec3(1.578f, 21.102f, 116.341f)
+    );
+
+gps::BezierCurve path1b(
+    glm::vec3(1.578f, 21.102f, 116.341f),
+    glm::vec3(-6.396f, 14.616f, 99.155f),
+    glm::vec3(2.192f, 6.821f, 64.187f),
+    glm::vec3(2.917f, 3.793f, 41.126f)
+    );
+
+gps::BezierCurve path2a(
+    glm::vec3(2.917f, 3.793f, 41.126f),
+    glm::vec3(3.642f, 0.764f, 18.065f),
+    glm::vec3(-3.496f, 2.502f, 6.912f),
+    glm::vec3(-2.382f, 2.437f, -1.654f)
+    );
+
+gps::BezierCurve path2b(
+    glm::vec3(-2.382f, 2.437f, -1.654f),
+    glm::vec3(-1.267f, 2.371f, -10.221f),
+    glm::vec3(8.100f, 0.501f, -16.201f),
+    glm::vec3(-2.500f, 5.036f, -30.969f)
+    );
+
+gps::BezierCurve path3a(
+    glm::vec3(-2.500f, 5.036f, -30.969f),
+    glm::vec3(-13.100f, 9.570f, -45.737f),
+    glm::vec3(-43.668f, 20.509f, -69.293f),
+    glm::vec3(-36.220f, 22.567f, -89.092f)
+    );
+
+gps::BezierCurve path3b(
+    glm::vec3(-36.220f, 22.567f, -89.092f),
+    glm::vec3(-28.772f, 24.626f, -108.891f),
+    glm::vec3(16.692f, 17.804f, -124.934f),
+    glm::vec3(33.774f, 13.791f, -99.295f)
+    );
+
+gps::BezierCurve path4a(
+    glm::vec3(33.774f, 13.791f, -99.295f),
+    glm::vec3(50.856f, 9.778f, -73.657f),
+    glm::vec3(39.557f, 8.573f, -6.339f),
+    glm::vec3(18.794f, 5.845f, 14.969f)
+    );
+
+gps::BezierCurve path4b(
+    glm::vec3(18.794f, 5.845f, 14.969f),
+    glm::vec3(-1.968f, 3.116f, 36.277f),
+    glm::vec3(-32.193f, -1.136f, 11.573f),
+    glm::vec3(-38.284f, 5.622f, -25.804f)
+    );
+
+gps::BezierCurve path5a(
+    glm::vec3(-38.284f, 5.622f, -25.804f),
+    glm::vec3(-44.374f, 12.380f, -63.181f),
+    glm::vec3(-26.329f, 30.148f, -113.232f),
+    glm::vec3(-3.718f, 49.914f, -121.254f)
+    );
+
+gps::BezierCurve path5b(
+    glm::vec3(-3.718f, 49.914f, -121.254f),
+    glm::vec3(18.892f, 69.680f, -129.275f),
+    glm::vec3(46.069f, 91.442f, -95.266f),
+    glm::vec3(55.000f, 125.000f, -50.000f)
+    );
+
 
 // ---------------------------------------------------------------- scene
 
@@ -111,7 +183,7 @@ gps::ShadowMap shadowMap;
 // ---------------------------------------------------------------- debug
 
 gps::DebugDraw debugDraw;
-bool showDebug = false;              // K
+bool showDebug = false;
 enum class PolygonView {Solid, Wireframe, Points};
 PolygonView polygonView = PolygonView::Solid;
 std::vector<glm::vec3> cameraPathSamples;
@@ -135,6 +207,14 @@ gps::Shader skyboxShader;
 bool dayCyclePaused = false;
 float nightFactor = 0.0f; // 0 = day 1 = night between is in between
 GLint nightSkyboxLoc, nightFactorLoc;
+
+// street lamps: a point light in every lantern, on only at night
+std::vector<glm::vec3> lampLights;                    // world positions of the bulbs
+GLint lampCountLoc, lampPosEyeLoc, lampColorLoc;
+constexpr int   MAX_LAMPS        = 32;                // must match MAX_LAMPS in basic.frag
+constexpr float LAMP_BULB_HEIGHT = 3.3f;              // the bulb's centre, inside the lantern of lamp.obj
+constexpr float LAMP_BRIGHTNESS  = 2.5f;
+constexpr glm::vec3 LAMP_COLOR(1.0f, 0.72f, 0.38f);   // warm sodium-like light
 GLint skyNightSkyboxLoc, skyNightFactorLoc;
 
 bool fogEnabled = false;
@@ -147,7 +227,7 @@ bool walkMode = false;
 float verticalVelocity = 0.0f;
 
 void initSkybox() {
-    std::vector faces = {
+    const std::vector faces = {
         "assets/skybox/night/right.png",  "assets/skybox/night/left.png",
         "assets/skybox/night/top.png",    "assets/skybox/night/bottom.png",
         "assets/skybox/night/back.png",   "assets/skybox/night/front.png"
@@ -155,7 +235,7 @@ void initSkybox() {
     nightSkyBox.Load(faces);
 
 
-    std::vector dayFaces = {
+    const std::vector dayFaces = {
         "assets/skybox/day/right.png",  "assets/skybox/day/left.png",
         "assets/skybox/day/top.png",    "assets/skybox/day/bottom.png",
         "assets/skybox/day/back.png",   "assets/skybox/day/front.png"
@@ -169,11 +249,22 @@ bool flatShading = false;
 GLint flatShadingLoc;
 // ---------------------------------------------
 
-size_t windmillBody = 0;
-size_t windmillBlades = 0;
-float bladeAngle = 0.0f;
-const glm::vec3 HUB_OFFSET(0.0f, 8.6f, 2.1f);
+// the carousel: a static base, a turning top, and horses that ride up and down on their poles
+size_t carouselBase = 0;
+size_t carouselTop = 0;
+std::vector<size_t> carouselHorses;
+float carouselAngle = 0.0f;                     // degrees
+constexpr float CAROUSEL_SPEED = 25.0f;         // degrees per second
+constexpr float HORSE_RADIUS = 3.4f;            // distance of the poles from the centre (tools/citygen.py)
 
+// park rectangle (same numbers as tools/citygen.py)
+constexpr float PARK_X0 = -40.0f, PARK_X1 = 40.0f;
+constexpr float PARK_Z0 = -110.0f, PARK_Z1 = 30.0f;
+constexpr glm::vec3 LAKE_CENTRE(0.0f, 0.0f, -70.0f);
+
+
+float windStrength = 1.0f;
+GLint timeLoc, windStrengthLoc;
 
 GLenum glCheckError_(const char *file, int line)
 {
@@ -196,6 +287,7 @@ GLenum glCheckError_(const char *file, int line)
             case GL_INVALID_FRAMEBUFFER_OPERATION:
                 error = "INVALID_FRAMEBUFFER_OPERATION";
                 break;
+            default: ;
         }
 		std::cout << "\n" << error << " | " << file << " (" << line << ")" << std::endl;
 	}
@@ -228,8 +320,8 @@ void windowResizeCallback(GLFWwindow* window, int /*width*/, int /*height*/) {
 }
 
 glm::vec3 fogColorNow() {
-    const glm::vec3 dayFog(0.55f, 0.6f, 0.68f);
-    const glm::vec3 nightFog(0.02f, 0.025f, 0.04f);
+    constexpr glm::vec3 dayFog(0.55f, 0.6f, 0.68f);
+    constexpr glm::vec3 nightFog(0.02f, 0.025f, 0.04f);
     return glm::mix(dayFog, nightFog, nightFactor);
 }
 
@@ -251,8 +343,13 @@ void computeBounds(gps::SceneObject& object) {
     object.boundsMax = hi;
 }
 
-// collision
+// collision: the camera is a body from its feet (EYE_HEIGHT below the eye) up to the eye,
+// so low objects (fences, benches, rocks) block it too, not only things at eye height
 bool collides(glm::vec3 point) {
+    constexpr float STEP_HEIGHT = 0.25f;                       // anything lower is stepped over
+    const float feet = point.y - EYE_HEIGHT + STEP_HEIGHT;
+    const float head = point.y + CAMERA_RADIUS;
+
     for (const gps::SceneObject& object : scene.getObjects()) {
         if (!object.solid) continue;
 
@@ -263,9 +360,12 @@ bool collides(glm::vec3 point) {
         // 2. the point of the box closest to it (clamp = push each coordinate inside the box)
         const glm::vec3 closestLocal = glm::clamp(local, object.boundsMin, object.boundsMax);
 
-        // 3. back to the world, and measure there, so the radius is in world units
-        const glm::vec3 closest = glm::vec3(object.transform * glm::vec4(closestLocal, 1.0f));
-        if (glm::length(point - closest) < CAMERA_RADIUS) {
+        // 3. back to the world. Objects only turn around Y, so closest.y is the box's height
+        //    nearest the eye: if it is between the feet and the head, the box is beside the body,
+        //    and then only the horizontal distance decides
+        const auto closest = glm::vec3(object.transform * glm::vec4(closestLocal, 1.0f));
+        const bool besideBody = closest.y >= feet && closest.y <= head;
+        if (besideBody && glm::length(glm::vec2(point.x - closest.x, point.z - closest.z)) < CAMERA_RADIUS) {
             return true;
         }
     }
@@ -278,9 +378,9 @@ void keyboardCallback(GLFWwindow* window, int key, int /*scancode*/, int action,
             // ------------------------------------------------ letters
             case GLFW_KEY_B: break;   // free
             case GLFW_KEY_C: {        // jump to the next control point, looking at the stall
-                const std::vector<glm::vec3> points = cameraAnimator.getPath().getControlPoints();
+                const std::vector<glm::vec3> points = cameraAnimator.getControlPoints();
                 camera.setPosition(points[currentViewpoint % points.size()]);
-                camera.lookAt(glm::vec3(0.0f, 2.0f, 0.0f));
+                camera.lookAt(glm::vec3(0.0f, 0.0f, -45.0f));
                 currentViewpoint++;
                 break;
             }
@@ -344,8 +444,12 @@ void keyboardCallback(GLFWwindow* window, int key, int /*scancode*/, int action,
             // ------------------------------------------------ symbols (US key positions)
             case GLFW_KEY_EQUAL:         break;   // planned, held: scale selected object up   (= key, right of 0)
             case GLFW_KEY_MINUS:         break;   // planned, held: scale selected object down (- key, right of 0)
-            case GLFW_KEY_LEFT_BRACKET:  break;   // free ([ key, right of P)
-            case GLFW_KEY_RIGHT_BRACKET: break;   // free (])
+            case GLFW_KEY_LEFT_BRACKET:
+                windStrength = std::max(0.0f, windStrength - 0.5f);
+                break;
+            case GLFW_KEY_RIGHT_BRACKET:
+                windStrength = std::min(4.0f, windStrength + 0.5f);
+                break;
             case GLFW_KEY_SEMICOLON:     break;   // free (;)
             case GLFW_KEY_APOSTROPHE:    break;   // free (')
             case GLFW_KEY_COMMA:         break;   // free (,)
@@ -481,9 +585,7 @@ void processMovement(float dt) {
         if (pressedKeys[GLFW_KEY_D]) camera.move(gps::MOVE_RIGHT,    step);
     }
 
-    glm::vec3 after = camera.getPosition(); // position after the frame
-
-    if (collides(after)) {
+    if (glm::vec3 after = camera.getPosition(); collides(after)) {
         const glm::vec3 onlyX(after.x, after.y, before.z);
         const glm::vec3 onlyZ(before.x, after.y, after.z);
         if      (!collides(onlyX)) after = onlyX;
@@ -492,13 +594,10 @@ void processMovement(float dt) {
         camera.setPosition(after);
     }
 
-
-
-
 }
 
 
-void updateWorld(float dt) {
+void updateWorld(const float dt) {
 
     elapsed_time += dt;
 
@@ -516,12 +615,20 @@ void updateWorld(float dt) {
     lighting.sun.direction = sunHeight >= 0.0f ? sunDirection : -sunDirection;
     lighting.sun.color = glm::mix(SUN_COLOR, MOON_COLOR, nightFactor);
 
-    bladeAngle += 120.0f * dt;
-    std::vector<gps::SceneObject> & objects = scene.getObjects();
-
-    objects[windmillBlades].transform = objects[windmillBody].transform
-                                  * glm::translate(glm::mat4(1.0f), HUB_OFFSET)
-                                  * glm::rotate(glm::mat4(1.0f), glm::radians(bladeAngle), glm::vec3(0.0f, 0.0f, 1.0f));
+    // carousel: top = base * spin; every horse = top * its place on the ring * its own up-and-down
+    carouselAngle = std::fmod(carouselAngle + CAROUSEL_SPEED * dt, 360.0f);
+    std::vector<gps::SceneObject>& objects = scene.getObjects();
+    const glm::mat4 top = objects[carouselBase].transform
+                        * glm::rotate(glm::mat4(1.0f), glm::radians(carouselAngle), glm::vec3(0.0f, 1.0f, 0.0f));
+    objects[carouselTop].transform = top;
+    for (size_t k = 0; k < carouselHorses.size(); k++) {
+        const float slot = 360.0f * k / carouselHorses.size();                    // where on the ring
+        const float bob  = 0.35f * std::sin(elapsed_time * 2.5f + k * 1.3f);     // up and down, out of step
+        objects[carouselHorses[k]].transform = top
+            * glm::rotate(glm::mat4(1.0f), glm::radians(slot), glm::vec3(0.0f, 1.0f, 0.0f))
+            * glm::translate(glm::mat4(1.0f), glm::vec3(HORSE_RADIUS, 1.6f + bob, 0.0f))
+            * glm::rotate(glm::mat4(1.0f), glm::radians(90.0f), glm::vec3(0.0f, 1.0f, 0.0f));   // face along the ring
+    }
 }
 
 void initOpenGLWindow() {
@@ -547,52 +654,178 @@ void initOpenGLState() {
 	glFrontFace(GL_CCW);             // GL_CCW for counter clock-wise
 }
 
-// the scene content: which models exist and where they stand
+// is (x, z) on a park path, in the lake, or too close to a park building? (used to scatter trees and rocks)
+bool parkSpotTaken(float x, float z, const std::vector<glm::vec3>& taken, float spacing) {
+    const float lx = (x - LAKE_CENTRE.x) / 33.0f, lz = (z - LAKE_CENTRE.z) / 31.0f;
+    if (lx * lx + lz * lz < 1.0f) return true;                        // the lake and the path around it
+    if (std::abs(x) < 10.0f && z > -50.0f) return true;                // the Mall with its trees, and the terrace
+    if (std::abs(z + 20.0f) < 4.0f) return true;                       // the cross path
+    for (const glm::vec3& q : taken) {
+        if (glm::length(glm::vec2(x - q.x, z - q.z)) < spacing) return true;
+    }
+    return false;
+}
+
+// the scene content: Central Park inside a ring of streets and skyscrapers
 void initModels() {
     scene.init();
+    std::mt19937    rng(42);                                              // fixed seed: the same park every run
+    std::uniform_real_distribution<float> turn(0.0f, 360.0f);
 
-    scene.loadModel("stall",   "assets/models/stall/stall.obj");
-    scene.loadModel("house",   "assets/models/scene/house.obj");
-    scene.loadModel("tree",    "assets/models/scene/tree.obj");
-    scene.loadModel("cottage", "assets/models/cottage/Cottage.obj");
+    // ------------------------------------------------ models
+    scene.loadModel("ground",   "assets/models/scene/ground.obj");
+    scene.loadModel("streets",  "assets/models/city/streets.obj");     // generated by tools/citygen.py
+    scene.loadModel("paths",    "assets/models/city/paths.obj");
+    scene.loadModel("buildingA", "assets/models/city/building_a.obj");
+    scene.loadModel("buildingB", "assets/models/city/building_b.obj");
+    scene.loadModel("buildingC", "assets/models/city/building_c.obj");
+    scene.loadModel("buildingD", "assets/models/city/building_d.obj");
+    scene.loadModel("bench",    "assets/models/city/bench.obj");
+    scene.loadModel("tree",     "assets/models/tree/tree_lite.obj");   // generated by tools/treegen.py lite (3,460 triangles)
+    scene.loadModel("lamp",     "assets/models/lamp/lamp.obj");        // generated by tools/propgen.py
+    scene.loadModel("bulb",     "assets/models/lamp/bulb.obj");        // the lantern's glowing bulb
+    scene.loadModel("fence",    "assets/models/scene/fence.obj");
+    scene.loadModel("rock",     "assets/models/scene/rock.obj");
+    scene.loadModel("crate",    "assets/models/scene/crate.obj");
+    scene.loadModel("water",    "assets/models/scene/water.obj");
+    scene.loadModel("sand",     "assets/models/scene/sand.obj");
+    scene.loadModel("house",    "assets/models/scene/house.obj");
+    scene.loadModel("cottage",  "assets/models/cottage/Cottage.obj");
+    scene.loadModel("stall",    "assets/models/stall/stall.obj");
+    scene.loadModel("teapot",   "assets/models/teapot/teapot20segUT.obj");
+    scene.loadModel("carouselBase", "assets/models/carousel/carousel_base.obj");
+    scene.loadModel("carouselTop",  "assets/models/carousel/carousel_top.obj");
+    scene.loadModel("horse",        "assets/models/carousel/horse.obj");
+    scene.loadTexture("stall", "assets/models/stall/stall_texture.png");   // the stall's .obj has no .mtl
 
-    //ground
-    scene.loadModel("ground", "assets/models/scene/ground.obj");
+    // ------------------------------------------------ ground, streets, paths
+    scene.place("ground",  "", glm::vec3(0.0f, -0.01f, 0.0f));
+    scene.place("streets", "", glm::vec3(0.0f));
+    scene.place("paths",   "", glm::vec3(0.0f));
 
+    // ------------------------------------------------ skyscrapers on all four sides, facing the park
+    const char* types[] = {"buildingA", "buildingB", "buildingC", "buildingD"};
+    std::uniform_int_distribution<int> pickType(0, 3);
+    std::uniform_real_distribution<float> buildingSize(0.85f, 1.2f);
+    auto placeBuilding = [&](glm::vec3 position, float rotation) {
+        const size_t index = scene.place(types[pickType(rng)], "", position, rotation, buildingSize(rng));
+        scene.getObjects()[index].emissive = 0.75f;                    // windows light up at night
+    };
+    const float street = 19.0f + 17.0f;                                // sidewalks + road, then half a building
+    for (float z = PARK_Z0 - 10.0f; z <= PARK_Z1 + 10.0f; z += 32.0f) {
+        placeBuilding(glm::vec3(PARK_X0 - street, 0.0f, z), 90.0f);    // west row
+        placeBuilding(glm::vec3(PARK_X1 + street, 0.0f, z), -90.0f);   // east row
+    }
+    for (float x = PARK_X0 - 30.0f; x <= PARK_X1 + 30.0f; x += 32.0f) {
+        placeBuilding(glm::vec3(x, 0.0f, PARK_Z0 - street), 0.0f);     // north row
+        if (std::abs(x) > 12.0f) {                                     // leave the view up the Mall open
+            placeBuilding(glm::vec3(x, 0.0f, PARK_Z1 + street), 180.0f);   // south row
+        }
+    }
 
-    // the stall's .obj has no .mtl, so its texture is loaded separately
-    scene.loadTexture("stall", "assets/models/stall/stall_texture.png");
+    // ------------------------------------------------ low fence around the park, with gates on the paths
+    const float piece = 4.16f;                                         // length of one fence.obj
+    for (float x = PARK_X0 + piece / 2; x < PARK_X1; x += piece) {
+        scene.place("fence", "", glm::vec3(x, 0.0f, PARK_Z0));                          // north side
+        if (std::abs(x) > 5.0f) scene.place("fence", "", glm::vec3(x, 0.0f, PARK_Z1));  // south side, gate at the Mall
+    }
+    for (float z = PARK_Z0 + piece / 2; z < PARK_Z1; z += piece) {
+        if (std::abs(z + 20.0f) < 4.0f) continue;                      // gates at the cross path
+        scene.place("fence", "", glm::vec3(PARK_X0, 0.0f, z), 90.0f);  // west side
+        scene.place("fence", "", glm::vec3(PARK_X1, 0.0f, z), 90.0f);  // east side
+    }
 
-    //          model      texture   position                   rotation Y
-    scene.place("stall",   "stall",  glm::vec3(  0.0f, 0.0f, 0.0f), 180.0f);
-    scene.place("house",   "",       glm::vec3(-12.0f, 0.0f, 0.0f),  90.0f);
-    scene.place("tree",    "",       glm::vec3( 0.0f, 0.0f, 8.0f));
-    scene.place("cottage", "",       glm::vec3( 12.0f, 0.0f, 0.0f), 180.0f);
-    scene.place("ground", "", glm::vec3(0.0f, -0.01f, 0.0f));
+    // a lamp post: the post, a bulb that glows at night, and a point light at the bulb
+    auto placeLamp = [&](glm::vec3 position) {
+        scene.place("lamp", "", position);
+        const size_t bulb = scene.place("bulb", "", position);
+        scene.getObjects()[bulb].emissive = 1.5f;
+        if (lampLights.size() < MAX_LAMPS) {
+            lampLights.push_back(position + glm::vec3(0.0f, LAMP_BULB_HEIGHT, 0.0f));
+        }
+    };
 
-    // refelctive object
-    scene.loadModel("teapot", "assets/models/teapot/teapot20segUT.obj");
-    size_t teapot = scene.place("teapot", "", glm::vec3(4.0f, 0.5f, 6.0f), 180.0f, 1.5f);
+    // ------------------------------------------------ the Mall: tree rows, lamps and benches
+    for (float z = 24.0f; z >= -32.0f; z -= 8.0f) {
+        scene.place("tree", "", glm::vec3(-7.5f, 0.0f, z), turn(rng), 0.9f);
+        scene.place("tree", "", glm::vec3( 7.5f, 0.0f, z), turn(rng), 0.9f);
+    }
+    for (float z = 20.0f; z >= -30.0f; z -= 24.0f) {                   // 3 lamps per side: z = 20, -4, -28
+        placeLamp(glm::vec3(-4.2f, 0.0f, z));
+        placeLamp(glm::vec3( 4.2f, 0.0f, z));
+    }
+    for (float z = 20.0f; z >= -30.0f; z -= 16.0f) {
+        scene.place("bench", "", glm::vec3(-4.2f, 0.0f, z - 4.0f),  90.0f);    // facing the path
+        scene.place("bench", "", glm::vec3( 4.2f, 0.0f, z - 4.0f), -90.0f);
+    }
+
+    // ------------------------------------------------ the terrace: the teapot as a fountain sculpture on a plinth
+    scene.place("crate", "", glm::vec3(0.0f, 0.0f, -42.0f), 0.0f, 1.6f);
+    const size_t teapot = scene.place("teapot", "", glm::vec3(0.0f, 1.6f + 0.98f, -42.0f), 180.0f, 2.0f);
     scene.getObjects()[teapot].reflectivity = 0.85f;
 
-    scene.loadModel("windmillBody", "assets/models/windmill/windmill_body.obj");
-    scene.loadModel("windmillBlades", "assets/models/windmill/windmill_blades.obj");
-    windmillBody   = scene.place("windmillBody",   "", glm::vec3(-10.0f, 0.0f, -22.0f), 20.0f);
-    windmillBlades = scene.place("windmillBlades", "", glm::vec3(0.0f));   // transform set every frame
+    // ------------------------------------------------ the lake, with lamps around it
+    scene.place("sand",  "", LAKE_CENTRE, 0.0f, 0.9f);
+    const size_t water = scene.place("water", "", LAKE_CENTRE + glm::vec3(0.0f, 0.02f, 0.0f), 0.0f, 0.9f);
+    scene.getObjects()[water].reflectivity = 0.6f;                    // mirrors the sky, day or night
+    for (int k = 0; k < 12; k++) {
+        const float a = glm::two_pi<float>() * k / 12;
+        placeLamp(LAKE_CENTRE + glm::vec3(std::cos(a) * 31.0f, 0.0f, std::sin(a) * 29.0f));
+    }
 
+    // ------------------------------------------------ park buildings
+    scene.place("house",   "",      glm::vec3( 35.0f, 0.0f, -66.0f), -90.0f);   // the Boathouse, facing the lake
+    scene.place("cottage", "",      glm::vec3(-25.0f, 0.0f,  15.0f),  90.0f);   // the café
+    scene.place("stall",   "stall", glm::vec3( 19.0f, 0.0f,  20.0f), -90.0f);   // a food stand near the entrance
 
-    // collision boxes: everything except the ground is solid
+    // ------------------------------------------------ the carousel (animated in updateWorld)
+    carouselBase = scene.place("carouselBase", "", glm::vec3(-22.0f, 0.0f, -6.0f));
+    carouselTop  = scene.place("carouselTop",  "", glm::vec3(-22.0f, 0.0f, -6.0f));
+    for (int k = 0; k < 8; k++) {
+        carouselHorses.push_back(scene.place("horse", "", glm::vec3(0.0f)));   // transform set every frame
+    }
+
+    // ------------------------------------------------ groves of trees and big rocks on the lawns
+    std::vector<glm::vec3> taken = {
+        {35.0f, 0.0f, -66.0f}, {-25.0f, 0.0f, 15.0f}, {19.0f, 0.0f, 20.0f}, {-22.0f, 0.0f, -6.0f}};
+    std::uniform_real_distribution parkX(PARK_X0 + 4.0f, PARK_X1 - 4.0f);
+    std::uniform_real_distribution parkZ(PARK_Z0 + 4.0f, PARK_Z1 - 4.0f);
+    std::uniform_real_distribution treeSize(0.8f, 1.3f);
+    std::uniform_real_distribution rockSize(2.0f, 4.0f);
+    for (int placed = 0, tries = 0; placed < 36 && tries < 4000; tries++) {
+        const float x = parkX(rng), z = parkZ(rng);
+        if (parkSpotTaken(x, z, taken, 7.0f)) continue;
+        scene.place("tree", "", glm::vec3(x, 0.0f, z), turn(rng), treeSize(rng));
+        taken.emplace_back(x, 0.0f, z);
+        placed++;
+    }
+    for (int placed = 0, tries = 0; placed < 8 && tries < 4000; tries++) {
+        const float x = parkX(rng), z = parkZ(rng);
+        if (parkSpotTaken(x, z, taken, 9.0f)) continue;
+        scene.place("rock", "", glm::vec3(x, -0.3f, z), turn(rng), rockSize(rng));   // Central Park's rock outcrops
+        taken.emplace_back(x, 0.0f, z);
+        placed++;
+    }
+
+    // ------------------------------------------------ collision boxes; flat or moving things are not solid
     for (gps::SceneObject& object : scene.getObjects()) {
-        if (object.modelName == "ground" || object.modelName == "windmillBlades") continue;
+        const std::string& n = object.modelName;
+        if (n == "ground" || n == "streets" || n == "paths" || n == "water" || n == "sand" ||
+            n == "carouselTop" || n == "horse" || n == "bulb") continue;
         object.solid = true;
         computeBounds(object);
+        if (n == "tree") {   // trees sway, and only the trunk blocks the camera
+            object.sway = 1.0f;
+            object.boundsMin.x = object.boundsMin.z = -0.4f;
+            object.boundsMax.x = object.boundsMax.z = 0.4f;
+        }
     }
 }
 
 void initShaders() {
 	myBasicShader.loadShader("shaders/basic.vert", "shaders/basic.frag");
     debugDraw.init("shaders/debug.vert", "shaders/debug.frag");
-    shadowMap.init(4096, 4096, "shaders/depth.vert", "shaders/depth.frag");
+    shadowMap.init(2048, 2048, "shaders/depth.vert", "shaders/depth.frag");
     skyboxShader.loadShader("shaders/skyboxShader.vert", "shaders/skyboxShader.frag");
 }
 
@@ -601,7 +834,7 @@ void initUniforms() {
 
     lightSpaceLoc = glGetUniformLocation(myBasicShader.shaderProgram, "lightSpaceTrMatrix");
     shadowMapLoc  = glGetUniformLocation(myBasicShader.shaderProgram, "shadowMap");
-    glUniform1i(shadowMapLoc, 3);   // the sampler reads texture unit 3: set once, never changes
+    glUniform1i(shadowMapLoc, 3);
 
     skyboxLoc = glGetUniformLocation(myBasicShader.shaderProgram, "skybox");
     glUniform1i(skyboxLoc, 4);
@@ -613,14 +846,22 @@ void initUniforms() {
     sceneUniforms.normalMatrix   = glGetUniformLocation(myBasicShader.shaderProgram, "normalMatrix");
     sceneUniforms.diffuseTexture = glGetUniformLocation(myBasicShader.shaderProgram, "diffuseTexture");
     sceneUniforms.reflectivity = glGetUniformLocation(myBasicShader.shaderProgram, "reflectivity");
+    timeLoc          = glGetUniformLocation(myBasicShader.shaderProgram, "time");
+    windStrengthLoc  = glGetUniformLocation(myBasicShader.shaderProgram, "windStrength");
+
+
+    sceneUniforms.sway = glGetUniformLocation(myBasicShader.shaderProgram, "sway");
+    sceneUniforms.emissive = glGetUniformLocation(myBasicShader.shaderProgram, "emissive");
+
     flatShadingLoc =  glGetUniformLocation(myBasicShader.shaderProgram, "flatShading");
-
-
     nightSkyboxLoc = glGetUniformLocation(myBasicShader.shaderProgram, "skyboxNight");
     glUniform1i(nightSkyboxLoc, 5);
     nightFactorLoc = glGetUniformLocation(myBasicShader.shaderProgram, "nightFactor");
     fogDensityLoc  = glGetUniformLocation(myBasicShader.shaderProgram, "fogDensity");
     fogColorLoc    = glGetUniformLocation(myBasicShader.shaderProgram, "fogColor");
+    lampCountLoc   = glGetUniformLocation(myBasicShader.shaderProgram, "lampCount");
+    lampPosEyeLoc  = glGetUniformLocation(myBasicShader.shaderProgram, "lampPosEye");   // the array's first element
+    lampColorLoc   = glGetUniformLocation(myBasicShader.shaderProgram, "lampColor");
 
     skyboxShader.useShaderProgram();
     skyNightSkyboxLoc = glGetUniformLocation(skyboxShader.shaderProgram, "skyboxNight");
@@ -635,36 +876,39 @@ void initUniforms() {
     // lights
     lighting.init(myBasicShader);
     lighting.sun.direction = glm::vec3(0.0f, 1.0f, 1.0f);
-    lighting.sun.color     = glm::vec3(0.2f, 0.2f, 0.25f);   // dim, bluish: night
+    lighting.sun.color     = glm::vec3(0.2f, 0.2f, 0.25f);
     lighting.flashlight.color = glm::vec3(1.0f, 0.95f, 0.8f);
 }
 
 void initAnimation() {
-    cameraAnimator.setPath(gps::BezierCurve(
-        glm::vec3(  0.0f,  14.0f,  30.0f),
-        glm::vec3(-63.0f,  23.0f,  15.0f),
-        glm::vec3( 24.0f, -18.0f, -16.0f),
-        glm::vec3( 35.0f,  50.0f, -36.0f)));
+    cameraAnimator.setShots({{path1a}, {path1b}, {path2a}, {path2b}, {path3a},
+                             {path3b}, {path4a}, {path4b}, {path5a}, {path5b}});
     cameraAnimator.setSpeed(CAMERA_PATH_SPEED);
-    cameraAnimator.lookAtTarget(glm::vec3(0.0f, 2.0f, 0.0f));   // the stall
+    cameraAnimator.lookAtTarget(glm::vec3(0,0,-38));
 
-    cameraPathSamples = cameraAnimator.getPath().sample(50);    // for debug drawing
+    cameraPathSamples = cameraAnimator.sample(50);    // the whole tour, for debug drawing (K)
 }
 
 void renderScene() {
 
     view = camera.getViewMatrix();
-    const glm::mat4 lightSpace = shadowMap.computeLightSpaceMatrix(lighting.sun.direction);
+    const glm::vec3 eye = camera.getPosition();
+    const float s = glm::clamp((eye.y - EYE_HEIGHT) / 60.0f, 0.0f, 1.0f);
+    const float halfSize = glm::mix(30.0f, 150.0f, s);
+    const glm::vec3 shadowCentre = glm::floor(glm::mix(glm::vec3(eye.x, 0.0f, eye.z),
+                                                       glm::vec3(0.0f, 0.0f, -42.0f), s));
+    const glm::mat4 lightSpace = gps::ShadowMap::computeLightSpaceMatrix(lighting.sun.direction, shadowCentre, halfSize);
 
     glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);            // always solid here, even in wireframe mode
     shadowMap.beginDepthPass(lightSpace);
+    shadowMap.setWind(elapsed_time, windStrength);
     scene.draw(shadowMap.getShader(), shadowMap.getUniforms(), view);
     shadowMap.endDepthPass();
 
     const auto [width, height] = myWindow.getWindowDimensions();
     glViewport(0, 0, width, height);
 
-    const GLenum polygonMode = polygonView == PolygonView::Wireframe ? GL_LINE : polygonView == PolygonView::Points ? GL_POINT : GL_FILL;
+    const GLenum polygonMode = polygonView == PolygonView::Wireframe ? GL_LINE : GL_FILL;
 
     glPolygonMode(GL_FRONT_AND_BACK, polygonMode);
 	glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
@@ -689,7 +933,23 @@ void renderScene() {
     glUniform1f(fogDensityLoc, fogDensityNow());
     glUniform3fv(fogColorLoc, 1, glm::value_ptr(fogColor));
 
-    scene.draw(myBasicShader, sceneUniforms, view);
+    // street lamps: positions into eye space (where the lighting is computed), every frame
+    // because the view changes; the colour is scaled by nightFactor, so they are off by day
+    std::vector<glm::vec3> lampsEye;
+    for (const glm::vec3& p : lampLights) {
+        lampsEye.push_back(glm::vec3(view * glm::vec4(p, 1.0f)));
+    }
+    const glm::vec3 lampColor = LAMP_COLOR * LAMP_BRIGHTNESS * nightFactor;
+    glUniform1i(lampCountLoc, static_cast<GLint>(lampsEye.size()));
+    if (!lampsEye.empty()) {
+        glUniform3fv(lampPosEyeLoc, static_cast<GLsizei>(lampsEye.size()), glm::value_ptr(lampsEye[0]));
+    }
+    glUniform3fv(lampColorLoc, 1, glm::value_ptr(lampColor));
+
+    glUniform1f(timeLoc, elapsed_time);
+    glUniform1f(windStrengthLoc, windStrength);
+
+    scene.draw(myBasicShader, sceneUniforms, view, glm::mat4(1.0f), polygonView == PolygonView::Points);
 
     glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
     skyboxShader.useShaderProgram();
@@ -700,7 +960,7 @@ void renderScene() {
 
     if (showDebug) {
         debugDraw.drawPath(cameraPathSamples, glm::vec3(0.2f, 0.6f, 1.0f), view, projection, 6.0f);
-        debugDraw.drawPath(cameraAnimator.getPath().getControlPoints(),
+        debugDraw.drawPath(cameraAnimator.getControlPoints(),
                            glm::vec3(1.0f, 0.3f, 0.3f), view, projection, 16.0f);
     }
 }
@@ -718,8 +978,6 @@ int main(const int argc, const char * argv[]) {
     (void)argv;
 
 #ifdef PROJECT_ROOT
-    // run from the project folder, so "shaders/..." and "assets/..." are found
-    // no matter which folder CLion starts the program in
     std::filesystem::current_path(PROJECT_ROOT);
 #endif
 

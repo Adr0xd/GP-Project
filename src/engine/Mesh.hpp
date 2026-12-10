@@ -58,7 +58,7 @@ namespace gps {
 
 	    Buffers getBuffers();
 
-	    void Draw(gps::Shader shader);
+        void Draw(gps::Shader shader, bool asPoints = false);
 
     private:
         /*  Render data  */

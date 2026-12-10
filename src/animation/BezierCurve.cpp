@@ -47,4 +47,10 @@ namespace gps {
         }
         return result;
     }
+
+    BezierCurve BezierCurve::continueFrom(const BezierCurve& previous, glm::vec3 p2, glm::vec3 p3) {
+        const glm::vec3 joint = previous.points[3];
+        const glm::vec3 mirrored = 2.0f * joint - previous.points[2];
+        return BezierCurve(joint, mirrored, p2, p3);
+    }
 }

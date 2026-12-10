@@ -54,7 +54,8 @@ namespace gps {
     void Scene::draw(Shader& shader,
                      const SceneUniforms& uniforms,
                      const glm::mat4& view,
-                     const glm::mat4& sceneTransform) const {
+                     const glm::mat4& sceneTransform,
+                     bool asPoints) const {
         shader.useShaderProgram();
 
         for (const SceneObject& object : objects) {
@@ -74,8 +75,10 @@ namespace gps {
             glUniformMatrix4fv(uniforms.model, 1, GL_FALSE, glm::value_ptr(model));
             glUniformMatrix3fv(uniforms.normalMatrix, 1, GL_FALSE, glm::value_ptr(normalMatrix));
             glUniform1f(uniforms.reflectivity, object.reflectivity);
-
-            object.model->Draw(shader);
+            glUniform1f(uniforms.sway, object.sway);
+            glUniform1f(uniforms.emissive, object.emissive);
+            
+            object.model->Draw(shader, asPoints);
         }
     }
 

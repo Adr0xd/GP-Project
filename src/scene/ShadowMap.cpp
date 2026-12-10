@@ -40,6 +40,10 @@ namespace gps {
         depthShader.loadShader(vertexShaderPath, fragmentShaderPath);
         lightSpaceLoc = glGetUniformLocation(depthShader.shaderProgram, "lightSpaceTrMatrix");
         modelLoc      = glGetUniformLocation(depthShader.shaderProgram, "model");
+
+        timeLoc = glGetUniformLocation(depthShader.shaderProgram, "time");
+        windStrengthLoc = glGetUniformLocation(depthShader.shaderProgram, "windStrength");
+        swayLoc = glGetUniformLocation(depthShader.shaderProgram, "sway");
     }
 
     void ShadowMap::destroy() {
@@ -47,10 +51,10 @@ namespace gps {
         if (fbo != 0)          { glDeleteFramebuffers(1, &fbo);      fbo = 0; }
     }
 
-    glm::mat4 ShadowMap::computeLightSpaceMatrix(glm::vec3 lightDirection) const {
-        const glm::vec3 lightPos = glm::normalize(lightDirection) * 50.0f;
-        const glm::mat4 lightView = glm::lookAt(lightPos, glm::vec3(0.0f), glm::vec3(0.0f, 1.0f, 0.0f));
-        const glm::mat4 lightProjection = glm::ortho(-25.0f, 25.0f, -25.0f, 25.0f, 1.0f, 100.0f);
+    glm::mat4 ShadowMap::computeLightSpaceMatrix(const glm::vec3 lightDirection, const glm::vec3 centre, float halfSize) {
+        const glm::vec3 lightPos = centre + glm::normalize(lightDirection) * 200.0f;   // far enough to see the tallest towers
+        const glm::mat4 lightView = glm::lookAt(lightPos, centre, glm::vec3(0.0f, 1.0f, 0.0f));
+        const glm::mat4 lightProjection = glm::ortho(-halfSize, halfSize, -halfSize, halfSize, 1.0f, 400.0f);
         return lightProjection * lightView;
     }
 
@@ -68,6 +72,11 @@ namespace gps {
         glEnable(GL_CULL_FACE); // normal culling for the main pass with the objects
     }
 
+    void ShadowMap::setWind(float time, float windStrength) {
+        glUniform1f(timeLoc, time);
+        glUniform1f(windStrengthLoc, windStrength);
+    }
+
     Shader& ShadowMap::getShader() {
         return depthShader;
     }
@@ -75,6 +84,7 @@ namespace gps {
     SceneUniforms ShadowMap::getUniforms() const {
         SceneUniforms uniforms;          // normalMatrix and diffuseTexture stay -1 → ignored
         uniforms.model = modelLoc;
+        uniforms.sway = swayLoc;
         return uniforms;
     }
 

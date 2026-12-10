@@ -30,6 +30,12 @@ namespace gps {
         // (segments + 1) evenly spaced points in t, e.g. for drawing the curve
         std::vector<glm::vec3> sample(int segments) const;
 
+        // The next curve of a chain, joined smoothly to `previous`:
+        //   P0 = previous P3                 -> no gap (the curves touch)
+        //   P1 = 2 * previous P3 - previous P2 -> no corner (same direction and speed at the join)
+        // Only P2 and P3 are free; P1 is the mirror of the previous P2 through the join point.
+        static BezierCurve continueFrom(const BezierCurve& previous, glm::vec3 p2, glm::vec3 p3);
+
     private:
         std::array<glm::vec3, 4> points;
     };
