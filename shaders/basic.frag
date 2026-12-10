@@ -1,9 +1,5 @@
 #version 410 core
 
-// Blinn-Phong lighting in eye space with two lights:
-//   1. a global directional light (sun / moon)
-//   2. a flashlight (spotlight) attached to the camera
-
 in vec3 fPosEye;
 in vec3 fNormalEye;
 in vec2 fTexCoords;
@@ -16,7 +12,7 @@ out vec4 fColor;
 uniform sampler2D diffuseTexture;
 
 // directional light
-uniform vec3 lightDir;       // eye space, pointing TOWARD the light
+uniform vec3 lightDir;       // in eye space
 uniform vec3 lightColor;
 
 // flashlight
@@ -27,7 +23,7 @@ const float ambientStrength  = 0.2;
 const float specularStrength = 0.5;
 const float shininess        = 64.0;
 
-// flashlight cone, as cosines of the angles from the beam axis
+// flashlight cone, as cosines of the angles from the beam axis - hardcoded
 const float innerCut = 0.9763;   // cos(12.5 deg): full brightness inside
 const float outerCut = 0.9537;   // cos(17.5 deg): dark outside, smooth fade between
 

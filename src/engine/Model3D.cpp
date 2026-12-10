@@ -16,12 +16,12 @@ namespace gps {
 	// Draw each mesh from the model
 	void Model3D::Draw(gps::Shader shaderProgram, bool asPoints) {
 
-		for (int i = 0; i < meshes.size(); i++)
-			meshes[i].Draw(shaderProgram, asPoints);
+		for (auto & meshe : meshes)
+			meshe.Draw(shaderProgram, asPoints);
 	}
 
 	// Does the parsing of the .obj file and fills in the data structure
-	void Model3D::ReadOBJ(std::string fileName, std::string basePath) {
+	void Model3D::ReadOBJ(const std::string& fileName, const std::string& basePath) {
 
         std::cout << "Loading : " << fileName << std::endl;
 		tinyobj::attrib_t attrib;

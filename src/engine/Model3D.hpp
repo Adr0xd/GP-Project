@@ -32,7 +32,7 @@ namespace gps {
         std::vector<gps::Texture> loadedTextures;
 
 		// Does the parsing of the .obj file and fills in the data structure
-		void ReadOBJ(std::string fileName, std::string basePath);
+		void ReadOBJ(const std::string& fileName, const std::string& basePath);
 
 		// Retrieves a texture associated with the object - by its name and type
 		gps::Texture LoadTexture(std::string path, std::string type);
