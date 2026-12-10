@@ -1,6 +1,6 @@
 #include "FrameTimer.hpp"
 
-#define GLFW_INCLUDE_NONE   // only the timer is needed here, no OpenGL headers
+#define GLFW_INCLUDE_NONE   // only the timer, no opengl
 #include <GLFW/glfw3.h>
 
 #include <chrono>
@@ -35,11 +35,11 @@ namespace gps {
         const double frameEnd = frameStart + 1.0 / maxFps;
         const double remaining = frameEnd - glfwGetTime();
 
-        // sleep for most of the remaining time (cheap but imprecise)...
+        // sleep most of the time (not precise)
         if (remaining > 0.002) {
             std::this_thread::sleep_for(std::chrono::duration<double>(remaining - 0.002));
         }
-        // ...then spin for the last ~2 ms (precise)
+        // then spin the last ~2 ms (precise)
         while (glfwGetTime() < frameEnd) {
         }
     }

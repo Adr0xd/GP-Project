@@ -7,31 +7,31 @@
 
 namespace gps {
 
-    // global light, infinitely far away (the sun / moon)
+    // sun / moon, infinitely far
     struct DirectionalLight {
-        glm::vec3 direction = glm::vec3(1.0f, 1.0f, 1.0f);   // world space, pointing TOWARD the light
+        glm::vec3 direction = glm::vec3(1.0f, 1.0f, 1.0f);   // world space, towards the light
         glm::vec3 color     = glm::vec3(1.0f, 1.0f, 1.0f);
     };
 
-    // spotlight fixed to the camera. Its position and direction are constant
-    // in eye space (origin, looking down -Z), so they live in the shader.
+    // flashlight on the camera
+    // position and direction are fixed in eye space so they are in the shader
     struct Flashlight {
         bool enabled    = false;
-        glm::vec3 color = glm::vec3(1.0f, 0.95f, 0.8f);       // slightly warm
+        glm::vec3 color = glm::vec3(1.0f, 0.95f, 0.8f);       // a bit warm
     };
 
-    // Holds the light settings and sends them to the shader.
+    // light settings, sends them to the shader
     class Lighting {
 
     public:
         DirectionalLight sun;
         Flashlight flashlight;
 
-        // look up the uniform locations once, after the shader is loaded
+        // get the locations once after loading the shader
         void init(const Shader& shader);
 
-        // send the current values; the shader must be in use (useShaderProgram)
-        // and "view" must be this frame's view matrix
+        // send the values, shader must be in use
+        // and view = this frames view matrix
         void upload(const glm::mat4& view) const;
 
     private:

@@ -10,16 +10,16 @@
 
 namespace gps {
 
-    // Draws unlit points and lines in world space - for visualising paths,
-    // light positions, control points etc. Not meant for the final scene.
+    // draws points and lines in world space for debugging
+    // (paths, control points), not for the final scene
     class DebugDraw {
 
     public:
-        // load the debug shader and create the vertex buffer; needs an OpenGL context
+        // loads the shader and the buffer, needs a context
         void init(const std::string& vertexShaderPath, const std::string& fragmentShaderPath);
         void destroy();
 
-        // points connected by a 1 px line (connect = true), with round dots on top
+        // points with a line between them (connect = true)
         void drawPath(const std::vector<glm::vec3>& points,
                       glm::vec3 color,
                       const glm::mat4& view,

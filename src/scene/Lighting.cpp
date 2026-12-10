@@ -12,11 +12,11 @@ namespace gps {
     }
 
     void Lighting::upload(const glm::mat4& view) const {
-        // the shader lights in eye space, so the direction must be converted too.
-        // mat3(view): a direction must rotate with the camera but not move with it
+        // lighting is in eye space so convert the direction
+        // mat3(view) only rotates it, no translation
         const glm::vec3 lightDirEye = glm::mat3(view) * sun.direction;
 
-        // fade the sun out as it goes below the horizon, so it never lights through the ground
+        // fade the sun under the horizon
         const float aboveHorizon = glm::clamp(glm::normalize(sun.direction).y * 5.0f, 0.0f, 1.0f);
         const glm::vec3 color = sun.color * glm::max(aboveHorizon, 0.25f); // still have some moonlight
 

@@ -4,7 +4,7 @@
 
 namespace gps {
 
-    // how fast the view turns toward a new look target (bigger = snappier)
+    // how fast the view turns to a new target
     constexpr float LOOK_EASE = 2.5f;
 
     void CameraAnimator::setPath(const BezierCurve& curve) {
@@ -65,7 +65,7 @@ namespace gps {
         current = 0;
         t = 0.0f;
         active = true;
-        // first frame: look straight at the wanted direction, no easing in from the old view
+        // first frame, look directly no easing
         lookDirection = wantedDirection(shots[0], shots[0].curve.getPoint(0.0f));
     }
 
@@ -90,7 +90,7 @@ namespace gps {
                                   ? shot.target - position
                                   : shot.curve.getTangent(t);
         if (glm::length(direction) < 1e-4f) {
-            return lookDirection;   // no clear direction (on the target, or a still point): keep the old one
+            return lookDirection;   // no direction, keep the old one
         }
         return glm::normalize(direction);
     }
@@ -100,14 +100,14 @@ namespace gps {
             return;
         }
 
-        // t does not advance proportionally to distance on a Bezier curve.
-        // |tangent| = world units moved per unit of t, so dividing by it gives
-        // (approximately) a constant speed in world units per second.
-        // The minimum avoids a division by ~0 if two control points coincide.
+        // t is not distance on a bezier
+        // |tangent| = units moved per unit of t
+        // so dividing gives constant speed
+        // max so we dont divide by 0
         const float tangentLength = glm::max(glm::length(shots[current].curve.getTangent(t)), 0.001f);
         t += speed * dt / tangentLength;
 
-        // past the end of this shot: continue on the next one, or stop after the last
+        // end of this shot, go to the next or stop
         if (t >= 1.0f) {
             if (current + 1 < shots.size()) {
                 current++;
@@ -122,9 +122,8 @@ namespace gps {
         const glm::vec3 position = shot.curve.getPoint(t);
         camera.setPosition(position);
 
-        // Ease the view toward the wanted direction instead of snapping to it, so a
-        // change of look target between two shots becomes a smooth pan.
-        // 1 - e^(-k*dt) is the same amount of easing per second at any frame rate.
+        // ease the view to the new direction, no snapping
+        // 1 - e^(-k*dt) same at any fps
         const float blend = 1.0f - std::exp(-LOOK_EASE * dt);
         lookDirection = glm::normalize(glm::mix(lookDirection, wantedDirection(shot, position), blend));
         camera.lookAt(position + lookDirection);

@@ -1,8 +1,17 @@
-# Moonlit Mountain Village
+# Central Park, Manhattan
 
-An interactive 3D scene written in C++ with modern OpenGL (4.1 core): a small mountain village with a full day–night cycle, real-time shadows, reflections, a flashlight, collision detection and a walking mode with jumping. The camera can be flown freely with the keyboard and mouse, or along an animated Bézier path.
+An interactive 3D scene written in C++ with modern OpenGL (4.1 core): a city park inspired by Central Park, inside a ring of streets and skyscrapers. It has a full day–night cycle with lit windows and street lamps, real-time shadows, reflections, a flashlight, collision detection, a walking mode with jumping and inertia, an animated carousel and a smooth camera tour.
 
 Semester project for the **Graphic Processing** course, Technical University of Cluj-Napoca, Faculty of Automation and Computer Science, 2026–2027.
+
+---
+
+## The scene
+
+- **The Mall:** a straight path from the south gate, lined with two rows of trees, street lamps and benches, ending at a terrace with a reflective teapot on a plinth as a fountain.
+- **The lake:** a reflecting lake with a sand shore, a path and 12 lamps around it, and a boathouse.
+- **The lawns:** groves of trees and rock outcrops (placed with a fixed random seed), a café, a food stall and a carousel.
+- **The city:** a fence with gates around the park, streets and sidewalks, and about 30 skyscrapers in four styles whose windows light up at night.
 
 ---
 
@@ -10,26 +19,26 @@ Semester project for the **Graphic Processing** course, Technical University of 
 
 **Rendering**
 - Blinn-Phong lighting computed per pixel, in eye space
-- Three light sources: the sun (by day) / the moon (by night) as a directional light, and a flashlight (spotlight with a soft cone and distance attenuation) attached to the camera
-- Shadow mapping: a depth pass from the light's point of view, then a depth comparison with slope-scaled bias in the main pass
-- Cube-map skybox, and environment-mapped reflections on the teapot
-- Gamma-correct pipeline: sRGB textures and an sRGB framebuffer
-- Textures with mipmaps (level of detail), loaded from `.obj` / `.mtl` files
-- Solid and wireframe display modes
+- Three kinds of lights: the sun / moon (directional), a flashlight on the camera (spotlight with a soft cone), and 18 street lamps (point lights with distance attenuation, on only at night)
+- Shadow mapping with hardware depth comparison, 3×3 PCF soft edges and slope-scaled bias. The shadow area follows the camera and grows with its height, so shadows are sharp on the ground and still visible from the air.
+- Day and night cube-map skyboxes, blended as the sun sets
+- Environment-mapped reflections on the teapot and the lake
+- Lit windows at night, using the facade textures' alpha channel as a mask
+- Exponential-squared fog with a horizon haze
+- Gamma-correct pipeline: sRGB textures and an sRGB framebuffer; textures with mipmaps
+- Solid, wireframe and point display modes; smooth or flat shading
 
-**Animation and time**
-- Day–night cycle: the sun moves along an arc across the sky. When it sets, the moon takes over from the opposite side, and the light colour fades smoothly between warm daylight and cold moonlight.
-- Camera fly-through along a cubic Bézier curve at constant speed
+**Animation**
+- Day–night cycle: the sun moves across the sky, sets, and the moon takes over
+- Hierarchical animation: the carousel's top turns on its base and each horse rides up and down on its pole
+- Wind: the trees bend in the vertex shader (and in the shadow pass, so their shadows move too)
+- Camera tour along ten cubic Bézier curves joined with C2 continuity, at constant speed, with the view easing smoothly between targets
 - Every movement is scaled by the frame time (`dt`), so speeds are the same at any frame rate. A frame limiter caps the rate at 120 FPS.
 
 **Interaction**
-- Free-flying camera with WASD + mouse look, or walking mode with gravity and jumping
-- Collision detection against each object's bounding box, computed automatically from the mesh. It works with rotated and scaled objects, and lets the camera slide along walls instead of stopping dead.
-
-**In progress**
-- Fog (exponential-squared), and a sky that blends between the day and night skyboxes
-- Selecting objects and moving, rotating and scaling them with the keyboard
-- Standing on top of objects after jumping
+- Free-flying camera with WASD + mouse look
+- Walking mode with gravity, jumping and inertia: you slide to a stop, keep your momentum in the air, and can steer a jump with the mouse
+- Collision detection against each object's bounding box, computed from the mesh in the object's own space. It works with rotated and scaled objects, blocks low objects like fences and benches, and lets the camera slide along walls.
 
 ---
 
@@ -43,14 +52,16 @@ Semester project for the **Graphic Processing** course, Technical University of 
 | Left Shift (held) | Move faster |
 | Q | Walking mode (gravity, jumping) ↔ flying mode |
 | Space | Jump (walking mode) |
+| P | Start the camera tour |
+| C | Jump to the next control point of the tour |
+| K | Show the tour's curves and control points |
 | G | Switch between day and night |
 | Y | Pause / resume the day–night cycle |
-| F | Fog on / off |
-| T | Solid ↔ wireframe |
 | V | Flashlight on / off |
-| P | Fly along the Bézier camera path |
-| C | Jump to the next viewpoint (the path's control points) |
-| K | Show the camera path and its control points |
+| F | Fog on / off |
+| H | Smooth ↔ flat shading |
+| T | Solid → wireframe → points |
+| [ / ] | Weaker / stronger wind |
 | Esc | Quit |
 
 Keys are matched by their position on a US keyboard layout.
@@ -68,7 +79,7 @@ cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build -j
 ./build/Project
 ```
-The project also opens directly in **CLion**: open the folder and run the `Project` target.
+The project also opens directly in **CLion**: open the folder and run the `Project` target (use the Release profile for the best frame rate).
 
 ### Linux
 Install GLFW, GLEW and GLM from your package manager (for example `sudo apt install libglfw3-dev libglew-dev libglm-dev`), then use the same CMake commands. The `CMakeLists.txt` links GLEW automatically on non-Apple systems.
@@ -84,21 +95,20 @@ Install GLFW, GLEW and GLM from your package manager (for example `sudo apt inst
 ```
 ├── CMakeLists.txt
 ├── src/
-│   ├── main.cpp              settings, input, scene set-up, render loop
+│   ├── main.cpp              settings, input, the park layout, render loop
 │   ├── engine/               window, shaders, meshes, model loading, skybox, camera, frame timer
 │   ├── scene/                scene objects, lights, shadow map
-│   ├── animation/            Bézier curve, camera animation
+│   ├── animation/            Bézier curves, camera tour
 │   └── debug/                debug drawing, telemetry (FPS, camera position)
 ├── shaders/
-│   ├── basic.vert / .frag    main lighting shader: Blinn-Phong, shadows, reflections
+│   ├── basic.vert / .frag    main shader: Blinn-Phong, shadows, lamps, reflections, fog, wind
 │   ├── depth.vert / .frag    shadow pass
-│   ├── skyboxShader.*        sky cube map
+│   ├── skyboxShader.*        day / night sky
 │   └── debug.*               debug points and lines
 ├── external/                 tinyobjloader, stb_image
 └── assets/
     ├── models/               .obj models with their .mtl files and textures
-    ├── skybox/day, night/    cube-map faces (+X −X +Y −Y +Z −Z)
-    └── textures/
+    └── skybox/day, night/    cube-map faces (+X −X +Y −Y +Z −Z)
 ```
 
 ---
@@ -106,21 +116,18 @@ Install GLFW, GLEW and GLM from your package manager (for example `sudo apt inst
 ## How it works
 
 **A frame.** Each frame the program:
-1. Updates the time of day and moves the sun or moon.
-2. Handles the keyboard: movement, gravity, collision.
+1. Handles the keyboard and mouse: movement, walking physics, collision, or the camera tour.
+2. Updates the time of day (sun or moon) and the carousel.
 3. Renders the scene **twice**:
-   - **Shadow pass:** the scene is drawn into a depth texture from the light's point of view.
-   - **Main pass:** each pixel is lit and compared against that depth texture to decide whether it is in shadow.
+   - **Shadow pass:** the scene is drawn into a depth texture from the sun's point of view.
+   - **Main pass:** each pixel is lit by the sun or moon, the flashlight and the nearby lamps, and compared against the depth texture to decide whether it is in shadow.
 4. Draws the skybox last, so it only fills the pixels nothing else covered.
 
-**Lighting** is done in eye space, where the camera sits at the origin. That makes the flashlight simple: it is a spotlight at the origin pointing down −Z.
+**The day–night cycle** is driven by one angle. Its sine gives the sun's height, and from it a factor between day (0) and night (1) is derived. That factor blends the skyboxes and the light colour, switches the light to the moon, and turns on the lit windows and the street lamps.
 
-**Collision.**
-- **The boxes.** Each object's box is computed once from its vertices, in the model's own coordinates.
-- **The test.** The camera position is moved into that coordinate system with the inverse model matrix. There the box is axis-aligned, whatever the object's rotation and scale. The closest point on the box is found with a clamp, and its distance to the camera is measured back in world space.
-- **The response.** If a move collides, the X and Z parts of the move are tried separately, which produces sliding along walls.
+**Collision.** Each object's box is computed once from its vertices, in the model's own coordinates. The camera position is moved into that coordinate system with the inverse model matrix, where the box is axis-aligned whatever the object's rotation and scale. The closest point on the box is found with a clamp, and the camera's body (from its feet to its eyes) may not come closer than 0.5 m. If a move collides, its X and Z parts are tried separately, which produces sliding along walls.
 
-**The day–night cycle** is driven by one angle. Its sine gives the sun's height. A smooth factor between day (0) and night (1) is derived from that height and blends the light colour; when the sun goes below the horizon, the light switches to the opposite direction (the moon).
+**The camera tour.** At every join between two Bézier curves A and B, the next curve continues the previous one with the same position, direction and curvature: `B.P0 = A.P3`, `B.P1 = 2·A.P3 − A.P2`, `B.P2 = A.P1 − 4·A.P2 + 4·A.P3`. The camera never jerks, and it moves at constant speed because each step in `t` is divided by the length of the curve's tangent.
 
 ---
 
@@ -129,7 +136,7 @@ Install GLFW, GLEW and GLM from your package manager (for example `sudo apt inst
 - **Course template** (`Window`, `Shader`, `Mesh`, `Model3D`, `SkyBox`): Graphic Processing laboratory, TUCN.
 - [tinyobjloader](https://github.com/tinyobjloader/tinyobjloader) (MIT) and [stb_image](https://github.com/nothings/stb) (public domain / MIT).
 - [GLFW](https://www.glfw.org/) and [GLM](https://github.com/g-truc/glm).
-- **3D models:** laboratory assets and free models (stall, house, tree, cottage, teapot).
+- **3D models:** the teapot, cottage and stall are free models. The skyscrapers, streets, paths, benches, lamps, carousel and trees were generated procedurally with Python scripts.
 - **Skyboxes:** generated procedurally (sky gradient, noise clouds, stars, mountains).
 
 **Author:** Diaconu Mihai-Adrian ([@Adr0xd](https://github.com/Adr0xd))

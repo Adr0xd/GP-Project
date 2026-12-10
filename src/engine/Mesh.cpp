@@ -32,7 +32,7 @@ namespace gps {
 
 		glBindVertexArray(this->buffers.VAO);
 		if (asPoints) {
-			glDrawArrays(GL_POINTS, 0, static_cast<GLsizei>(this->vertices.size()));   // every vertex once, as a real point
+			glDrawArrays(GL_POINTS, 0, static_cast<GLsizei>(this->vertices.size()));   // each vertex as a point
 		} else {
 			glDrawElements(GL_TRIANGLES, static_cast<GLsizei>(this->indices.size()), GL_UNSIGNED_INT, 0);
 		}

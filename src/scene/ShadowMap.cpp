@@ -10,11 +10,9 @@ namespace gps {
         width = mapWidth;
         height = mapHeight;
 
-        // 1. framebuffer object                       → handout 2.1.1, glGenFramebuffers
-        // 2. depth texture + its parameters           → handout 2.1.1, glGenTextures ... GL_CLAMP_TO_BORDER
-        // 3. attach texture to FBO, no colour buffer  → glBindFramebuffer, glFramebufferTexture2D,
-        //                                               glDrawBuffer(GL_NONE), glReadBuffer(GL_NONE),
-        //                                               glBindFramebuffer(GL_FRAMEBUFFER, 0)
+        // 1. framebuffer
+        // 2. depth texture, clamp to border
+        // 3. attach it, no colour buffer
 
         glGenFramebuffers(1, &fbo);
 
@@ -23,7 +21,7 @@ namespace gps {
         glTexImage2D(GL_TEXTURE_2D, 0, GL_DEPTH_COMPONENT, width, height, 0, GL_DEPTH_COMPONENT, GL_FLOAT, nullptr);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_COMPARE_MODE, GL_COMPARE_REF_TO_TEXTURE);   // texture() now returns "lit" 0..1
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_COMPARE_MODE, GL_COMPARE_REF_TO_TEXTURE);   // texture() gives lit 0..1
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_COMPARE_FUNC, GL_LEQUAL);
         const float borderColor[] = {1.0f, 1.0f, 1.0f, 1.0f};
         glTexParameterfv(GL_TEXTURE_2D, GL_TEXTURE_BORDER_COLOR, borderColor);
@@ -36,7 +34,7 @@ namespace gps {
         glReadBuffer(GL_NONE);
         glBindFramebuffer(GL_FRAMEBUFFER, 0);
 
-        // 4. depth shader + its two uniform locations:
+        // 4. depth shader and its uniforms
         depthShader.loadShader(vertexShaderPath, fragmentShaderPath);
         lightSpaceLoc = glGetUniformLocation(depthShader.shaderProgram, "lightSpaceTrMatrix");
         modelLoc      = glGetUniformLocation(depthShader.shaderProgram, "model");
@@ -52,7 +50,7 @@ namespace gps {
     }
 
     glm::mat4 ShadowMap::computeLightSpaceMatrix(const glm::vec3 lightDirection, const glm::vec3 centre, float halfSize) {
-        const glm::vec3 lightPos = centre + glm::normalize(lightDirection) * 200.0f;   // far enough to see the tallest towers
+        const glm::vec3 lightPos = centre + glm::normalize(lightDirection) * 200.0f;   // far enough for the tall buildings
         const glm::mat4 lightView = glm::lookAt(lightPos, centre, glm::vec3(0.0f, 1.0f, 0.0f));
         const glm::mat4 lightProjection = glm::ortho(-halfSize, halfSize, -halfSize, halfSize, 1.0f, 400.0f);
         return lightProjection * lightView;
@@ -82,7 +80,7 @@ namespace gps {
     }
 
     SceneUniforms ShadowMap::getUniforms() const {
-        SceneUniforms uniforms;          // normalMatrix and diffuseTexture stay -1 → ignored
+        SceneUniforms uniforms;          // the other locations stay -1
         uniforms.model = modelLoc;
         uniforms.sway = swayLoc;
         return uniforms;

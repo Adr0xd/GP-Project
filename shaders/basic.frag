@@ -11,8 +11,8 @@ out vec4 fColor;
 
 uniform sampler2D diffuseTexture;
 
-// directional light
-uniform vec3 lightDir;       // in eye space
+// sun / moon
+uniform vec3 lightDir;       // eye space
 uniform vec3 lightColor;
 
 // flashlight
@@ -23,41 +23,41 @@ const float ambientStrength  = 0.2;
 const float specularStrength = 0.5;
 const float shininess        = 64.0;
 
-// flashlight cone, as cosines of the angles from the beam axis - hardcoded
-const float innerCut = 0.9763;   // cos(12.5 deg): full brightness inside
-const float outerCut = 0.9537;   // cos(17.5 deg): dark outside, smooth fade between
+// flashlight cone as cosines
+const float innerCut = 0.9763;   // cos(12.5) full light inside
+const float outerCut = 0.9537;   // cos(17.5) dark outside, fades between
 
-// flashlight attenuation: 1 / (1 + kl*d + kq*d^2)
+// flashlight attenuation 1 / (1 + kl*d + kq*d^2)
 const float attLinear    = 0.045;
 const float attQuadratic = 0.0075;
 
 uniform samplerCube skybox;
 uniform float reflectivity;
-uniform float emissive;     // > 0: the texture's alpha is a light (lit windows) that shows at night
+uniform float emissive;     // > 0 = alpha glows at night (windows)
 uniform mat4 view;
 uniform bool flatShading;
 uniform samplerCube skyboxNight;
 uniform float nightFactor;
 
-// street lamps: point lights, on only at night
+// street lamps, only at night
 const int MAX_LAMPS = 32;
 uniform int  lampCount;
 uniform vec3 lampPosEye[MAX_LAMPS];   // eye space
-uniform vec3 lampColor;               // already scaled by nightFactor on the CPU: black by day
+uniform vec3 lampColor;               // already * nightFactor so its black by day
 
-// lamp attenuation 1 / (1 + kl*d + kq*d^2): a pool of light about 20 m wide
+// lamp attenuation, about 20 m of light
 const float lampLinear    = 0.22;
 const float lampQuadratic = 0.20;
-const float lampRange     = 20.0;     // farther than this a lamp adds almost nothing: skip it
+const float lampRange     = 20.0;     // too far away, skip
 
 uniform float fogDensity;
 uniform vec3 fogColor;
 
-// diffuse + specular contribution of one light
-// L = direction from the fragment toward the light (normalized)
+// diffuse + specular for one light
+// L = from the fragment to the light
 vec3 blinnPhong(vec3 L, vec3 N, vec3 V, vec3 color, vec3 texColor)
 {
-    vec3 H = normalize(L + V);                       // half vector (Blinn)
+    vec3 H = normalize(L + V);                       // half vector
     float diff = max(dot(N, L), 0.0);
     float spec = pow(max(dot(N, H), 0.0), shininess);
     return diff * color * texColor + specularStrength * spec * color;
@@ -83,23 +83,23 @@ float computeShadow(vec3 N, vec3 L)
 
 void main()
 {
-    vec3 N = normalize(fNormalEye);    // re-normalize: interpolation shortens it
+    vec3 N = normalize(fNormalEye);    // normalize again after interpolation
     if(flatShading){
         N = normalize(cross(dFdx(fPosEye), dFdy(fPosEye)));
     }
-     vec3 V = normalize(-fPosEye);      // toward the camera (origin in eye space)
+     vec3 V = normalize(-fPosEye);      // to the camera
     vec4 texel = texture(diffuseTexture, fTexCoords);
     vec3 texColor = texel.rgb;
 
-    // 1. directional light - the only ambient term
+    // 1. sun / moon (only ambient here)
     vec3 color = ambientStrength * lightColor * texColor;
     float shadow = computeShadow(N, normalize(lightDir));
     color += (1.0 - shadow) * blinnPhong(normalize(lightDir), N, V, lightColor, texColor);
 
-    // 2. flashlight: at the eye-space origin, pointing down -Z
+    // 2. flashlight, at the origin looking down -Z
     if (flashlightOn) {
-        vec3 L = normalize(-fPosEye);                    // fragment -> flashlight
-        float theta = dot(-L, vec3(0.0, 0.0, -1.0));     // cos(angle to the beam axis)
+        vec3 L = normalize(-fPosEye);                    // fragment to flashlight
+        float theta = dot(-L, vec3(0.0, 0.0, -1.0));     // cos of angle to the beam
         float cone  = clamp((theta - outerCut) / (innerCut - outerCut), 0.0, 1.0);
 
         float d   = length(fPosEye);
@@ -119,17 +119,17 @@ void main()
         }
     }
 
-    vec3 I = normalize(fPosEye);                    // camera → fragment (incident ray)
-    vec3 R = reflect(I, N);                         // bounced ray, eye space
-    vec3 Rworld = transpose(mat3(view)) * R;        // eye → world: undo the camera's rotation
+    vec3 I = normalize(fPosEye);                    // camera to fragment
+    vec3 R = reflect(I, N);                         // reflected ray
+    vec3 Rworld = transpose(mat3(view)) * R;        // back to world space for the cubemap
     vec3 envColor = mix(texture(skybox, Rworld).rgb, texture(skyboxNight, Rworld).rgb, nightFactor);
     color = mix(color, envColor, reflectivity);
 
-    // lit windows: warm light from inside, only at night
+    // lit windows at night
     color += emissive * nightFactor * texel.a * vec3(1.0, 0.78, 0.45);
 
     float dist = length(fPosEye);
-    float fogFactor = exp(-pow(fogDensity * dist, 2.0));   // 1 = clear, 0 = only fog
+    float fogFactor = exp(-pow(fogDensity * dist, 2.0));   // 1 = clear 0 = only fog
     color = mix(fogColor, color, clamp(fogFactor, 0.0, 1.0));
 
     fColor = vec4(min(color, 1.0), 1.0);

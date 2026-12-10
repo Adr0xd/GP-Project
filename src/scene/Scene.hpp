@@ -12,22 +12,22 @@
 
 namespace gps {
 
-    // One placed instance of a model. The same model can be placed many times
-    // (e.g. 20 trees) - the geometry is loaded once and shared.
+    // one placed copy of a model
+    // same model can be placed many times, loaded once
     struct SceneObject {
-        std::string modelName;   // for debugging / lookups
-        Model3D* model;          // not owned: the Scene owns all models
-        GLuint texture;          // 0 = use the textures from the model's .mtl file
-        glm::mat4 transform;     // model matrix: position, rotation, scale
+        std::string modelName;   // name of the model
+        Model3D* model;          // Scene owns the models
+        GLuint texture;          // 0 = textures from the .mtl
+        glm::mat4 transform;     // model matrix
         float reflectivity = 0.0f;
         float sway = 0.0f;
-        float emissive = 0.0f;          // > 0: the texture's alpha glows at night (lit windows)
-        bool solid = false;             // true = the camera cannot pass through it
-        glm::vec3 boundsMin = glm::vec3(0.0f);   // box around the model, in the model's own space
+        float emissive = 0.0f;          // > 0 = alpha glows at night
+        bool solid = false;             // camera collides with it
+        glm::vec3 boundsMin = glm::vec3(0.0f);   // collision box in model space
         glm::vec3 boundsMax = glm::vec3(0.0f);
     };
 
-    // uniform locations the Scene needs to draw objects with a shader
+    // uniform locations for drawing objects
     struct SceneUniforms {
         GLint model = -1;
         GLint normalMatrix = -1;
@@ -37,45 +37,44 @@ namespace gps {
         GLint emissive = -1;
     };
 
-    // Owns all models, textures and placed objects, and draws them.
-    //
-    // Typical use:
+    // all models, textures and placed objects
+    // use:
     //     scene.init();
     //     scene.loadModel("tree", "assets/models/scene/tree.obj");
-    //     scene.place("tree", "", glm::vec3(-5, 0, 8));
+    // scene.loadModel("tree", "assets/models/tree/tree_lite.obj");
     //     ...
     //     scene.draw(shader, uniforms, view);      // every frame
     //     scene.clear();                           // before the window is destroyed
     class Scene {
 
     public:
-        // creates the fallback texture; needs an OpenGL context
+        // white fallback texture, needs a context
         void init();
 
-        // load an .obj (+ its .mtl and textures) under a name
+        // load an .obj with a name
         void loadModel(const std::string& name, const std::string& objPath);
 
-        // load an image as a texture under a name (for models without an .mtl texture)
+        // load an image as a texture with a name
         void loadTexture(const std::string& name, const std::string& imagePath);
 
-        // place an instance of a loaded model in the world
-        // textureName: "" = use the model's own .mtl textures
-        // returns the index of the new object in getObjects()
+        // place a copy of a model
+        // "" = textures from the .mtl
+        // returns the index in getObjects()
         size_t place(const std::string& modelName,
                      const std::string& textureName,
                      glm::vec3 position,
                      float rotationYDegrees = 0.0f,
                      float scale = 1.0f);
 
-        // draw every object; shader must use the uniforms in "uniforms"
-        // sceneTransform is applied on top of every object (Q/E rotation)
+        // draw every object
+        // sceneTransform goes on top of every object
         void draw(Shader& shader,
                   const SceneUniforms& uniforms,
                   const glm::mat4& view,
                   const glm::mat4& sceneTransform = glm::mat4(1.0f),
                   bool asPoints = false) const;
 
-        // free all GPU resources; call before the OpenGL context is destroyed
+        // free everything before the context is gone
         void clear();
 
         std::vector<SceneObject>& getObjects();
@@ -88,7 +87,7 @@ namespace gps {
         std::map<std::string, GLuint> textures;
         std::vector<SceneObject> objects;
 
-        // bound when an object has no texture, so the shader never samples an empty unit
+        // for objects with no texture
         GLuint whiteTexture = 0;
     };
 }

@@ -5,19 +5,17 @@
 
 #include <string>
 
-struct GLFWwindow;   // forward declaration: no need to include GLFW in the header
+struct GLFWwindow;   // forward declaration
 
 namespace gps {
 
-    // The single place that writes runtime status to the terminal:
-    // FPS in the window title (once per second) and one status line in the
-    // terminal that is overwritten in place (10 times per second).
+    // fps in the title and a status line in the terminal
     class Telemetry {
 
     public:
         explicit Telemetry(std::string windowTitle = "OpenGL Project");
 
-        // call once per frame
+        // every frame
         void update(float dt, GLFWwindow* window, const Camera& camera, float elapsed_time);
 
     private:

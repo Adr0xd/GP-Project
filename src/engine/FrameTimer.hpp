@@ -3,14 +3,13 @@
 
 namespace gps {
 
-    // Measures the time between frames (dt) and limits the frame rate.
-    //
-    // Usage in the main loop:
-    //     timer.start();                     // once, before the loop
+    // time between frames (dt) and fps limit
+    // use:
+    // timer.start();                     // once before the loop
     //     while (...) {
-    //         float dt = timer.tick();       // first thing in the frame
+    // float dt = timer.tick();       // first in the frame
     //         ... update with dt, render ...
-    //         timer.waitForNextFrame();      // last thing in the frame
+    // timer.waitForNextFrame();      // last in the frame
     //     }
     class FrameTimer {
 
@@ -20,11 +19,11 @@ namespace gps {
 
         void start();
 
-        // seconds since the previous tick(), capped at MAX_DT so a stall
-        // (window drag, breakpoint) doesn't make everything jump
+        // seconds since the last tick(), max MAX_DT
+        // so a freeze (dragging the window) doesnt make things jump
         float tick();
 
-        // sleeps / spins until 1 / maxFps seconds have passed since tick()
+        // wait until 1 / maxFps passed since tick()
         void waitForNextFrame() const;
 
         void setMaxFps(double fps);

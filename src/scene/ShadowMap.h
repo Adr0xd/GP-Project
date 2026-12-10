@@ -9,7 +9,7 @@
 
 namespace gps {
 
-    // Depth map of the scene as seen from the sun (shadow mapping, pass 1).
+    // depth map from the sun (shadow mapping pass 1)
     class ShadowMap {
 
     public:

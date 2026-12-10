@@ -8,29 +8,28 @@ namespace gps {
 
     enum MOVE_DIRECTION {MOVE_FORWARD, MOVE_BACKWARD, MOVE_RIGHT, MOVE_LEFT};
 
-    // First-person camera.
-    // The camera stores its own yaw/pitch, so mouse look, lookAt() and the
-    // Bezier camera animation always agree on where the camera is facing.
+    // fps camera
+    // keeps its own yaw/pitch so mouse, lookAt and the tour agree
     class Camera {
 
     public:
         Camera(glm::vec3 position, glm::vec3 target, glm::vec3 up);
 
-        // view matrix for the shaders, built with glm::lookAt()
+        // view matrix (glm::lookAt)
         glm::mat4 getViewMatrix() const;
 
-        // move along the front / right direction by "speed" world units
+        // move front/right by speed units
         void move(MOVE_DIRECTION direction, float speed);
 
-        // set the orientation to absolute angles, in degrees
-        // yaw   - rotation around the Y axis (-90 = looking down -Z)
-        // pitch - rotation around the X axis (clamped to [-89, 89])
+        // set the angles in degrees
+        // yaw   - around Y (-90 = looking down -Z)
+        // pitch - around X (clamped to -89..89)
         void rotate(float pitch, float yaw);
 
-        // add to the current angles (used by mouse look)
+        // add to the angles (mouse)
         void rotateBy(float deltaPitch, float deltaYaw);
 
-        // turn the camera so it faces a point in world space
+        // face a point in world space
         void lookAt(glm::vec3 target);
 
         void setPosition(glm::vec3 position);

@@ -10,7 +10,7 @@ namespace gps {
         yaw = -90.0f;
         pitch = 0.0f;
 
-        // compute yaw/pitch (and front/right/up) from the initial target
+        // yaw/pitch from the first target
         lookAt(target);
     }
 
@@ -29,12 +29,11 @@ namespace gps {
     }
 
     void Camera::rotate(float newPitch, float newYaw) {
-        // at exactly +-90 the front vector would be parallel to worldUp and the
-        // cross product below would be zero -> the camera would flip
+        // at 90 front is parallel to up and the cross is 0, camera flips
         pitch = glm::clamp(newPitch, -89.0f, 89.0f);
         yaw   = std::fmod(newYaw, 360.0f);
 
-        // spherical -> Cartesian coordinates
+        // spherical to cartesian
         glm::vec3 front;
         front.x = std::cos(glm::radians(yaw)) * std::cos(glm::radians(pitch));
         front.y = std::sin(glm::radians(pitch));
@@ -53,11 +52,11 @@ namespace gps {
     void Camera::lookAt(glm::vec3 target) {
         glm::vec3 direction = target - cameraPosition;
         if (glm::length(direction) < 1e-6f) {
-            return;   // target is exactly at the camera: no direction to look in
+            return;   // target is on the camera, nothing to look at
         }
         direction = glm::normalize(direction);
 
-        // Cartesian -> spherical: the inverse of the formulas in rotate()
+        // cartesian to spherical (inverse of rotate)
         float newPitch = glm::degrees(std::asin(glm::clamp(direction.y, -1.0f, 1.0f)));
         float newYaw   = glm::degrees(std::atan2(direction.z, direction.x));
         rotate(newPitch, newYaw);
@@ -65,7 +64,7 @@ namespace gps {
 
     void Camera::setPosition(glm::vec3 position) {
         cameraPosition = position;
-        cameraTarget   = cameraPosition + cameraFrontDirection;   // keep looking the same way
+        cameraTarget   = cameraPosition + cameraFrontDirection;   // keep the same direction
     }
 
     glm::vec3 Camera::getPosition() const {

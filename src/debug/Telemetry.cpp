@@ -1,6 +1,6 @@
 #include "Telemetry.hpp"
 
-#define GLFW_INCLUDE_NONE   // only window functions are needed here, no OpenGL headers
+#define GLFW_INCLUDE_NONE   // only window functions here
 #include <GLFW/glfw3.h>
 
 #include <cmath>
@@ -16,7 +16,7 @@ namespace gps {
         fpsAccumulator += dt;
         printAccumulator += dt;
 
-        // FPS averaged over one second -> stable number in the title bar
+        // fps averaged over 1 second for the title
         if (fpsAccumulator >= 1.0f) {
             fps = frames;
             frameMs = fpsAccumulator * 1000.0 / frames;
@@ -29,7 +29,7 @@ namespace gps {
             fpsAccumulator = 0.0f;
         }
 
-        // terminal: \r returns to the start of the line, no \n -> the line is overwritten
+        // \r overwrites the same line in the terminal
         if (printAccumulator >= 0.1f) {
             const glm::vec3 p = camera.getPosition();
             const float yawDisplay = std::fmod(camera.getYaw() + 360.0f, 360.0f);

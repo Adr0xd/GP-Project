@@ -7,7 +7,7 @@ namespace gps {
     void DebugDraw::init(const std::string& vertexShaderPath, const std::string& fragmentShaderPath) {
         shader.loadShader(vertexShaderPath, fragmentShaderPath);
 
-        // uniform locations never change after linking: look them up once
+        // locations dont change, get them once
         viewLoc        = glGetUniformLocation(shader.shaderProgram, "view");
         projectionLoc  = glGetUniformLocation(shader.shaderProgram, "projection");
         colorLoc       = glGetUniformLocation(shader.shaderProgram, "color");
@@ -18,12 +18,12 @@ namespace gps {
         glGenBuffers(1, &vbo);
         glBindVertexArray(vao);
         glBindBuffer(GL_ARRAY_BUFFER, vbo);
-        // location 0 = one vec3 per vertex, tightly packed
+        // location 0 = vec3 per vertex
         glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, sizeof(glm::vec3), nullptr);
         glEnableVertexAttribArray(0);
         glBindVertexArray(0);
 
-        glEnable(GL_PROGRAM_POINT_SIZE);   // lets the vertex shader set gl_PointSize
+        glEnable(GL_PROGRAM_POINT_SIZE);   // so the shader can set gl_PointSize
     }
 
     void DebugDraw::destroy() {

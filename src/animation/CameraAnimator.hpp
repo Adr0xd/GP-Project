@@ -8,58 +8,57 @@
 
 namespace gps {
 
-    // where the camera looks while it flies along the path
+    // where the camera looks on the path
     enum class LookMode {
-        AtTarget,    // always at one fixed point (showcase shot)
-        AlongPath    // in the direction of travel (riding on the path)
+        AtTarget,    // one fixed point
+        AlongPath    // where its going
     };
 
-    // One piece of a camera tour: a curve and where to look while flying it.
+    // one piece of the tour, curve + where to look
     struct Shot {
         BezierCurve curve;
         LookMode look = LookMode::AlongPath;
-        glm::vec3 target = glm::vec3(0.0f);   // used when look == AtTarget
+        glm::vec3 target = glm::vec3(0.0f);   // only for AtTarget
     };
 
-    // Moves a Camera along a chain of Bezier curves ("shots") at a constant speed.
-    // Shot k runs while the progress is in [k, k + 1).
+    // moves the camera along the shots at constant speed
     class CameraAnimator {
 
     public:
-        // a single curve: kept so older code still works
+        // one curve (old code)
         void setPath(const BezierCurve& curve);
-        // a whole tour, played in order
+        // whole tour
         void setShots(const std::vector<Shot>& shots);
 
-        const BezierCurve& getPath() const;           // the curve being flown right now
-        std::vector<glm::vec3> getControlPoints() const;   // of every shot, for debug drawing
-        std::vector<glm::vec3> sample(int perShot) const;  // points along the whole tour
+        const BezierCurve& getPath() const;           // curve flown now
+        std::vector<glm::vec3> getControlPoints() const;   // all control points for debug
+        std::vector<glm::vec3> sample(int perShot) const;  // points on the whole tour
 
-        // world units per second
+        // units per second
         void setSpeed(float unitsPerSecond);
 
-        void lookAtTarget(glm::vec3 target);   // every shot looks at this point
-        void lookAlongPath();                  // every shot looks where it is going
+        void lookAtTarget(glm::vec3 target);   // all shots look at this point
+        void lookAlongPath();                  // all shots look where they go
 
-        void start();        // restart from the beginning of the tour
+        void start();        // start from the beginning
         void stop();
         bool isActive() const;
-        float getProgress() const;   // 0..1 over the whole tour
+        float getProgress() const;   // 0..1 for the whole tour
         size_t getCurrentShot() const;
 
-        // call once per frame; does nothing when not active
+        // every frame, nothing if not active
         void update(float dt, Camera& camera);
 
     private:
         glm::vec3 wantedDirection(const Shot& shot, glm::vec3 position) const;
 
         std::vector<Shot> shots{Shot{}};
-        size_t current = 0;     // index of the shot being flown
-        float t = 0.0f;         // position inside that shot, 0..1
+        size_t current = 0;     // current shot
+        float t = 0.0f;         // t inside the shot
         float speed = 5.0f;
         bool active = false;
 
-        glm::vec3 lookDirection = glm::vec3(0.0f, 0.0f, -1.0f);   // eased toward the wanted direction
+        glm::vec3 lookDirection = glm::vec3(0.0f, 0.0f, -1.0f);   // eased to the wanted direction
     };
 }
 

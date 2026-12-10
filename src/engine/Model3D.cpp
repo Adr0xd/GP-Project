@@ -217,7 +217,7 @@ namespace gps {
 		glTexImage2D(
 			GL_TEXTURE_2D,
 			0,
-			GL_SRGB8_ALPHA8,   // keep alpha: facades store their lit windows there
+			GL_SRGB8_ALPHA8,   // keep alpha, facades have the lit windows there
 			x,
 			y,
 			0,

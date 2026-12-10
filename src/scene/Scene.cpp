@@ -15,7 +15,7 @@ namespace gps {
 
     void Scene::loadModel(const std::string& name, const std::string& objPath) {
         auto model = std::make_unique<Model3D>();
-        model->LoadModel(objPath);   // base path for textures = the .obj's folder
+        model->LoadModel(objPath);   // textures are next to the .obj
         models[name] = std::move(model);
     }
 
@@ -42,7 +42,7 @@ namespace gps {
             texture = textureIt->second;
         }
 
-        // read right to left: scale first, then rotate, then move into place
+        // scale, then rotate, then translate
         glm::mat4 transform = glm::translate(glm::mat4(1.0f), position);
         transform = glm::rotate(transform, glm::radians(rotationYDegrees), glm::vec3(0.0f, 1.0f, 0.0f));
         transform = glm::scale(transform, glm::vec3(scale));
@@ -59,13 +59,13 @@ namespace gps {
         shader.useShaderProgram();
 
         for (const SceneObject& object : objects) {
-            // Mesh::Draw of models whose .mtl has map_Ka + map_Kd sets the
-            // "diffuseTexture" sampler to unit 1 and leaves it there.
-            // Point it back at unit 0 before every object.
+            // some .mtl files set diffuseTexture to unit 1
+            // and leave it there
+            // so reset it to 0 every object
             glUniform1i(uniforms.diffuseTexture, 0);
 
-            // our texture (or white) on unit 0; if the mesh has its own .mtl
-            // textures, Mesh::Draw binds those on top of this
+            // our texture or white on unit 0
+            // Mesh::Draw binds the .mtl textures over it
             glActiveTexture(GL_TEXTURE0);
             glBindTexture(GL_TEXTURE_2D, object.texture != 0 ? object.texture : whiteTexture);
 
@@ -84,7 +84,7 @@ namespace gps {
 
     void Scene::clear() {
         objects.clear();
-        models.clear();   // unique_ptr deletes each Model3D -> its destructor frees VAOs/VBOs/textures
+        models.clear();   // unique_ptr frees each model
 
         for (auto& entry : textures) {
             glDeleteTextures(1, &entry.second);
@@ -104,9 +104,9 @@ namespace gps {
     GLuint Scene::readTextureFromFile(const std::string& path) {
         int width, height, channels;
 
-        stbi_set_flip_vertically_on_load(true);    // OpenGL UV (0,0) = bottom-left
+        stbi_set_flip_vertically_on_load(true);    // opengl uv (0,0) is bottom left
         unsigned char* data = stbi_load(path.c_str(), &width, &height, &channels, 4);
-        stbi_set_flip_vertically_on_load(false);   // global setting: reset it (Model3D flips by hand)
+        stbi_set_flip_vertically_on_load(false);   // reset it, Model3D flips by hand
 
         if (!data) {
             throw std::runtime_error("Could not load texture " + path);
@@ -124,7 +124,7 @@ namespace gps {
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
         glBindTexture(GL_TEXTURE_2D, 0);
 
-        stbi_image_free(data);   // the pixels now live on the GPU
+        stbi_image_free(data);   // pixels are on the gpu now
         return id;
     }
 
@@ -135,7 +135,7 @@ namespace gps {
         glGenTextures(1, &id);
         glBindTexture(GL_TEXTURE_2D, id);
         glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, 1, 1, 0, GL_RGBA, GL_UNSIGNED_BYTE, pixel);
-        // no mipmaps -> must not use a MIPMAP filter, or the texture is "incomplete"
+        // no mipmaps so no MIPMAP filter
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
         glBindTexture(GL_TEXTURE_2D, 0);

@@ -20,7 +20,7 @@ namespace gps {
         t = glm::clamp(t, 0.0f, 1.0f);
         const float u = 1.0f - t;
 
-        // Bernstein polynomials of degree 3
+        // bernstein polynomials (degree 3)
         return points[0] * (u * u * u)
              + points[1] * (3.0f * t * u * u)
              + points[2] * (3.0f * t * t * u)
