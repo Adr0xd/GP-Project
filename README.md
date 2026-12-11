@@ -4,14 +4,32 @@ An interactive 3D scene written in C++ with modern OpenGL (4.1 core): a city par
 
 Semester project for the **Graphic Processing** course, Technical University of Cluj-Napoca, Faculty of Automation and Computer Science, 2026–2027.
 
+![The park inside its ring of skyscrapers](screenshots/aerial.jpg)
+
 ---
 
 ## The scene
 
-- **The Mall:** a straight path from the south gate, lined with two rows of trees, street lamps and benches, ending at a terrace with a reflective teapot on a plinth as a fountain.
+- **The main path:** a straight path from the south gate, lined with two rows of trees, street lamps and benches, ending at a terrace with a reflective teapot on a plinth as a fountain.
 - **The lake:** a reflecting lake with a sand shore, a path and 12 lamps around it, and a boathouse.
 - **The lawns:** groves of trees and rock outcrops (placed with a fixed random seed), a café, a food stall and a carousel.
 - **The city:** a fence with gates around the park, streets and sidewalks, and about 30 skyscrapers in four styles whose windows light up at night.
+
+---
+
+## Screenshots
+
+| | |
+|---|---|
+| ![The park from the south gate](screenshots/park.jpg) | ![The park at night: lit windows and street lamps](screenshots/night.jpg) |
+| The park from the south gate | At night: lit windows and street lamps |
+| ![The lake, the boathouse and the teapot fountain](screenshots/lake.jpg) | ![The carousel](screenshots/carousel.jpg) |
+| The lake, the boathouse and the teapot fountain | The carousel (hierarchical animation) |
+| ![Fog](screenshots/fog.jpg) | ![Wireframe](screenshots/wireframe.jpg) |
+| Fog | Wireframe mode |
+
+![The camera tour's Bézier curves and control points](screenshots/camera-tour.jpg)
+*The camera tour (K): ten Bézier curves joined with C2 continuity, curve in blue, control points in red.*
 
 ---
 
@@ -106,6 +124,7 @@ Install GLFW, GLEW and GLM from your package manager (for example `sudo apt inst
 │   ├── skyboxShader.*        day / night sky
 │   └── debug.*               debug points and lines
 ├── external/                 tinyobjloader, stb_image
+├── screenshots/              images for this README
 └── assets/
     ├── models/               .obj models with their .mtl files and textures
     └── skybox/day, night/    cube-map faces (+X −X +Y −Y +Z −Z)

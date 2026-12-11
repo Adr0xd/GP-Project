@@ -45,7 +45,7 @@ constexpr double MAX_FPS            = 120.0;    // 0 = unlimited
 constexpr float CAMERA_NORMAL_SPEED = 7.5f;     // units per second
 constexpr float CAMERA_SUPER_SPEED  = 15.0f;    // with left shift
 constexpr float MOUSE_SENSITIVITY   = 0.05f;    // degrees per pixel
-constexpr float CAMERA_PATH_SPEED   = 30.0f;    // units per second (P)
+constexpr float CAMERA_PATH_SPEED   = 35.0f;    // units per second (P)
 
 constexpr float FIELD_OF_VIEW = 55.0f;          // degrees, vertical
 constexpr float NEAR_PLANE    = 0.1f;
@@ -56,7 +56,7 @@ float sunAngle = 45.0f;
 
 constexpr float DAY_SPEED = 4.0f;
 constexpr glm::vec3 SUN_COLOR(1.0, 0.95f, 0.85f);
-constexpr glm::vec3 MOON_COLOR(0.2f, 0.22f, 0.3f);
+constexpr glm::vec3 MOON_COLOR(0.1f, 0.11f, 0.15f);
 
 constexpr float EYE_HEIGHT = 2.0f;
 constexpr float GRAVITY = 20.0f;
@@ -91,7 +91,7 @@ gps::SceneUniforms sceneUniforms;   // model, normalMatrix, diffuseTexture
 
 gps::Camera camera(
     glm::vec3(0.0f, 4.0f, 40.0f),    // on the street at the south entrance
-    glm::vec3(0.0f, 4.0f, 0.0f),     // looking up the Mall
+    glm::vec3(0.0f, 4.0f, 0.0f),     // looking into the park
     glm::vec3(0.0f, 1.0f, 0.0f));    // up
 
 gps::CameraAnimator cameraAnimator;
@@ -170,7 +170,7 @@ gps::BezierCurve path5b(
     glm::vec3(-3.718f, 49.914f, -121.254f),
     glm::vec3(18.892f, 69.680f, -129.275f),
     glm::vec3(46.069f, 91.442f, -95.266f),
-    glm::vec3(55.000f, 125.000f, -50.000f)
+    glm::vec3(55.000f, 125.000f, 0.000f)
     );
 
 
@@ -304,9 +304,9 @@ GLenum glCheckError_(const char *file, int line)
 
 // new projection for the framebuffer size
 void updateProjection() {
-    const WindowDimensions dims = myWindow.getWindowDimensions();
+    const auto [width, height] = myWindow.getWindowDimensions();
     projection = glm::perspective(glm::radians(FIELD_OF_VIEW),
-                                  static_cast<float>(dims.width) / static_cast<float>(dims.height),
+                                  static_cast<float>(width) / static_cast<float>(height),
                                   NEAR_PLANE, FAR_PLANE);
     myBasicShader.useShaderProgram();
     glUniformMatrix4fv(projectionLoc, 1, GL_FALSE, glm::value_ptr(projection));
@@ -352,7 +352,7 @@ void computeBounds(gps::SceneObject& object) {
 
 // collision: the camera is a body from the feet to the eye
 // so low things (fences, benches, rocks) block it too
-bool collides(glm::vec3 point) {
+bool collides(const glm::vec3 point) {
     constexpr float STEP_HEIGHT = 0.25f;                       // lower than this you step over
     const float feet = point.y - EYE_HEIGHT + STEP_HEIGHT;
     const float head = point.y + CAMERA_RADIUS;
@@ -361,7 +361,7 @@ bool collides(glm::vec3 point) {
         if (!object.solid) continue;
 
         // 1. point into model space, there the box is axis aligned
-        const glm::vec3 local = glm::vec3(glm::inverse(object.transform) * glm::vec4(point, 1.0f));
+        const auto local = glm::vec3(glm::inverse(object.transform) * glm::vec4(point, 1.0f));
 
         // 2. closest point of the box (clamp)
         const glm::vec3 closestLocal = glm::clamp(local, object.boundsMin, object.boundsMax);
@@ -370,8 +370,7 @@ bool collides(glm::vec3 point) {
         // if its between feet and head the box is next to the body
         // and only the horizontal distance matters
         const auto closest = glm::vec3(object.transform * glm::vec4(closestLocal, 1.0f));
-        const bool besideBody = closest.y >= feet && closest.y <= head;
-        if (besideBody && glm::length(glm::vec2(point.x - closest.x, point.z - closest.z)) < CAMERA_RADIUS) {
+        if (const bool besideBody = closest.y >= feet && closest.y <= head; besideBody && glm::length(glm::vec2(point.x - closest.x, point.z - closest.z)) < CAMERA_RADIUS) {
             return true;
         }
     }
@@ -692,7 +691,7 @@ void initOpenGLState() {
 bool parkSpotTaken(float x, float z, const std::vector<glm::vec3>& taken, float spacing) {
     const float lx = (x - LAKE_CENTRE.x) / 33.0f, lz = (z - LAKE_CENTRE.z) / 31.0f;
     if (lx * lx + lz * lz < 1.0f) return true;                        // lake and the path around it
-    if (std::abs(x) < 10.0f && z > -50.0f) return true;                // the Mall and the terrace
+    if (std::abs(x) < 10.0f && z > -50.0f) return true;                // main path and the terrace
     if (std::abs(z + 20.0f) < 4.0f) return true;                       // cross path
     for (const glm::vec3& q : taken) {
         if (glm::length(glm::vec2(x - q.x, z - q.z)) < spacing) return true;
@@ -752,7 +751,7 @@ void initModels() {
     }
     for (float x = PARK_X0 - 30.0f; x <= PARK_X1 + 30.0f; x += 32.0f) {
         placeBuilding(glm::vec3(x, 0.0f, PARK_Z0 - street), 0.0f);     // north row
-        if (std::abs(x) > 12.0f) {                                     // keep the view up the Mall open
+        if (std::abs(x) > 12.0f) {                                     // keep the view into the park open
             placeBuilding(glm::vec3(x, 0.0f, PARK_Z1 + street), 180.0f);   // south row
         }
     }
@@ -761,7 +760,7 @@ void initModels() {
     const float piece = 4.16f;                                         // length of one fence.obj
     for (float x = PARK_X0 + piece / 2; x < PARK_X1; x += piece) {
         scene.place("fence", "", glm::vec3(x, 0.0f, PARK_Z0));                          // north side
-        if (std::abs(x) > 5.0f) scene.place("fence", "", glm::vec3(x, 0.0f, PARK_Z1));  // south side, gate at the Mall
+        if (std::abs(x) > 5.0f) scene.place("fence", "", glm::vec3(x, 0.0f, PARK_Z1));  // south side, gate at the main path
     }
     for (float z = PARK_Z0 + piece / 2; z < PARK_Z1; z += piece) {
         if (std::abs(z + 20.0f) < 4.0f) continue;                      // gates at the cross path
@@ -779,7 +778,7 @@ void initModels() {
         }
     };
 
-    // ------------------------------------------------ the Mall: trees, lamps, benches
+    // ------------------------------------------------ main path: trees, lamps, benches
     for (float z = 24.0f; z >= -32.0f; z -= 8.0f) {
         scene.place("tree", "", glm::vec3(-7.5f, 0.0f, z), turn(rng), 0.9f);
         scene.place("tree", "", glm::vec3( 7.5f, 0.0f, z), turn(rng), 0.9f);
@@ -795,7 +794,7 @@ void initModels() {
 
     // ------------------------------------------------ terrace: teapot on a plinth like a fountain
     scene.place("crate", "", glm::vec3(0.0f, 0.0f, -42.0f), 0.0f, 1.6f);
-    const size_t teapot = scene.place("teapot", "", glm::vec3(0.0f, 1.6f + 0.98f, -42.0f), 180.0f, 2.0f);
+    const size_t teapot = scene.place("teapot", "", glm::vec3(0.0f, 0.98f, -48.0f), 180.0f, 2.0f);
     scene.getObjects()[teapot].reflectivity = 0.85f;
 
     // ------------------------------------------------ lake with lamps around it
@@ -971,7 +970,7 @@ void renderScene() {
     // color * nightFactor so they are off during the day
     std::vector<glm::vec3> lampsEye;
     for (const glm::vec3& p : lampLights) {
-        lampsEye.push_back(glm::vec3(view * glm::vec4(p, 1.0f)));
+        lampsEye.emplace_back(view * glm::vec4(p, 1.0f));
     }
     const glm::vec3 lampColor = LAMP_COLOR * LAMP_BRIGHTNESS * nightFactor;
     glUniform1i(lampCountLoc, static_cast<GLint>(lampsEye.size()));
@@ -1009,10 +1008,19 @@ void cleanup() {
 
 int main(const int argc, const char * argv[]) {
     (void)argc;
-    (void)argv;
 
+    // find shaders/ and assets/: next to the executable (the app folder),
+    // else the project folder from cmake, else stay where we were started
+    namespace fs = std::filesystem;
+    std::error_code error;
+    const fs::path exeDir = fs::canonical(fs::path(argv[0]), error).parent_path();
+    if (!error && fs::exists(exeDir / "shaders")) {
+        fs::current_path(exeDir);
+    }
 #ifdef PROJECT_ROOT
-    std::filesystem::current_path(PROJECT_ROOT);
+    else if (fs::exists(PROJECT_ROOT)) {
+        fs::current_path(PROJECT_ROOT);
+    }
 #endif
 
     try {
@@ -1021,6 +1029,7 @@ int main(const int argc, const char * argv[]) {
         std::cerr << e.what() << std::endl;
         return EXIT_FAILURE;
     }
+
 
     try {
         initOpenGLState();

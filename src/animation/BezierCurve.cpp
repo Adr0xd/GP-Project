@@ -13,7 +13,7 @@ namespace gps {
     }
 
     std::vector<glm::vec3> BezierCurve::getControlPoints() const {
-        return std::vector<glm::vec3>(points.begin(), points.end());
+        return {points.begin(), points.end()};
     }
 
     glm::vec3 BezierCurve::getPoint(float t) const {

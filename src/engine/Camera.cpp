@@ -18,7 +18,7 @@ namespace gps {
         return glm::lookAt(cameraPosition, cameraPosition + cameraFrontDirection, cameraUpDirection);
     }
 
-    void Camera::move(MOVE_DIRECTION direction, float speed) {
+    void Camera::move(const MOVE_DIRECTION direction, const float speed) {
         switch (direction) {
             case MOVE_FORWARD:  cameraPosition += cameraFrontDirection * speed; break;
             case MOVE_BACKWARD: cameraPosition -= cameraFrontDirection * speed; break;

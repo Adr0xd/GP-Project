@@ -5,6 +5,7 @@
 #include <glm/gtc/type_ptr.hpp>
 
 #include <cstdio>
+#include <ranges>
 #include <stdexcept>
 
 namespace gps {
@@ -55,7 +56,7 @@ namespace gps {
                      const SceneUniforms& uniforms,
                      const glm::mat4& view,
                      const glm::mat4& sceneTransform,
-                     bool asPoints) const {
+                     const bool asPoints) const {
         shader.useShaderProgram();
 
         for (const SceneObject& object : objects) {
@@ -86,8 +87,8 @@ namespace gps {
         objects.clear();
         models.clear();   // unique_ptr frees each model
 
-        for (auto& entry : textures) {
-            glDeleteTextures(1, &entry.second);
+        for (auto &val: textures | std::views::values) {
+            glDeleteTextures(1, &val);
         }
         textures.clear();
 
